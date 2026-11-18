@@ -31,6 +31,9 @@
       {{ dashboard.stat_card("Bins with BGCs", data.summary.bins_with_bgcs) }}
       {{ dashboard.stat_card("BGCs in bins", data.summary.bgcs_in_bins) }}
       {{ dashboard.stat_card("BGCs on unbinned contigs", data.summary.bgcs_unbinned) }}
+      {% for label, count in data.summary.get("tiers", []) %}
+      {{ dashboard.stat_card("Bins without quality info" if label == "No quality info" else label + " bins", count) }}
+      {% endfor %}
     </div>
 
     <!-- Bin table -->
@@ -39,19 +42,32 @@
         <span class="bgc-table-title" id="bins-table-title">Genome Bins</span>
         <div class="bins-table-controls">
           <label class="bins-show-empty-label"><input type="checkbox" id="bins-show-empty" /> Show bins without BGCs</label>
+          {% for label, count in data.summary.get("tiers", []) %}
+          <label class="bins-show-empty-label"><input type="checkbox" class="bins-tier-filter" value="{{label}}" checked /> {{label}}</label>
+          {% endfor %}
+          {% if data.columns.taxonomy %}
+          <input type="text" id="bins-taxon-filter" class="bgc-filter-input" placeholder="Filter by taxon...">
+          {% endif %}
           <input type="text" id="bins-filter" class="bgc-filter-input" placeholder="Filter bins...">
         </div>
       </div>
-      <table id="bins-table" class="dashboard-table">
+      <table id="bins-table" class="dashboard-table{% if data.columns.values()|select|list or data.extra_columns %} bins-table-auto{% endif %}">
         <thead>
           <tr>
             <th data-sort-key="bin" style="width: 18%;">Bin</th>
+            {% if data.columns.quality %}<th data-sort-key="quality">Quality</th>{% endif %}
+            {% if data.columns.completeness %}<th data-sort-key="completeness">Completeness</th>{% endif %}
+            {% if data.columns.contamination %}<th data-sort-key="contamination">Contamination</th>{% endif %}
+            {% if data.columns.taxonomy %}<th data-sort-key="taxonomy_lowest">Taxonomy</th>{% endif %}
             <th data-sort-key="contigs" style="width: 8%;">Contigs</th>
             <th data-sort-key="bgcs" style="width: 7%;">BGCs</th>
             <th data-sort-key="complete" style="width: 8%;">Complete</th>
             <th data-sort-key="on_edge" style="width: 8%;">On edge</th>
             <th data-sort-key="known_hits" style="width: 9%;">Known hits</th>
             <th data-no-sort="true">Categories</th>
+            {% for name in data.extra_columns %}
+            <th data-sort-key="extra" data-extra="{{name}}">{{name}}</th>
+            {% endfor %}
             <th data-no-sort="true" style="width: 9em;"></th>
           </tr>
         </thead>

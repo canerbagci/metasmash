@@ -15,9 +15,16 @@ $(document).ready(function () {
     // Server order is BGCs descending, then bin name
     var _bins = (binsData.bins || []).slice();
     var _unbinned = binsData.unbinned;
+    var _columns = binsData.columns || {};
+    var _extraColumns = binsData.extra_columns || [];
+    var NO_QUALITY_LABEL = "No quality info";  // matches NO_QUALITY_LABEL in bins.py
+    var _tierRank = {"High-quality": 0, "Medium": 1, "Low": 2};
     var _sortColumn = null;
+    var _sortExtra = null;
+    var _exactBin = null;  // set by a region page link, cleared by typing in the filter
     var _sortAsc = true;
-    var _numericKeys = {contigs: true, bgcs: true, complete: true, on_edge: true, known_hits: true};
+    var _numericKeys = {contigs: true, bgcs: true, complete: true, on_edge: true, known_hits: true,
+                        completeness: true, contamination: true, quality: true};
 
     function _escapeHtml(s) {
         if (!s) return "";
@@ -34,6 +41,14 @@ $(document).ready(function () {
 
     function _formatNumber(n) {
         return n.toLocaleString();
+    }
+
+    function _formatPercent(n) {
+        return n === null ? "-" : n.toFixed(1) + "%";
+    }
+
+    function _renderExtraCell(value) {
+        return value ? _escapeHtml(value) : "-";
     }
 
     function _categoryLabel(pair) {
@@ -80,12 +95,26 @@ $(document).ready(function () {
         var cls = isUnbinned ? "bins-unbinned-row" : (index % 2 === 0 ? "odd" : "even");
         var html = ['<tr class="' + cls + '">'];
         html.push('<td class="bins-name-cell">' + _breakableName(bin.bin) + '</td>');
+        if (_columns.quality) {
+            var quality = bin.quality ? 'Completeness ' + _formatPercent(bin.completeness)
+                + ' / Contamination ' + _formatPercent(bin.contamination) : "";
+            html.push('<td title="' + quality + '">' + (bin.quality || "-") + '</td>');
+        }
+        if (_columns.completeness) html.push('<td class="digits">' + _formatPercent(bin.completeness) + '</td>');
+        if (_columns.contamination) html.push('<td class="digits">' + _formatPercent(bin.contamination) + '</td>');
+        if (_columns.taxonomy) {
+            html.push('<td title="' + _escapeHtml(bin.taxonomy) + '">'
+                      + (_escapeHtml(bin.taxonomy_lowest) || "-") + '</td>');
+        }
         html.push('<td class="digits">' + (bin.contigs === null ? "–" : _formatNumber(bin.contigs)) + '</td>');
         html.push('<td class="digits">' + _formatNumber(bin.bgcs) + '</td>');
         html.push('<td class="digits">' + _formatNumber(bin.complete) + '</td>');
         html.push('<td class="digits">' + _formatNumber(bin.on_edge) + '</td>');
         html.push('<td class="digits">' + _formatNumber(bin.known_hits) + '</td>');
         html.push('<td class="bins-categories-cell">' + renderCategories(bin.categories) + '</td>');
+        for (var i = 0; i < _extraColumns.length; i++) {
+            html.push('<td>' + _renderExtraCell(bin.extra[_extraColumns[i]]) + '</td>');
+        }
         if (bin.bgcs > 0) {
             var target = isUnbinned ? "unbinned" : String(index);
             html.push('<td><a href="regions.html" class="bins-view-link" data-target="' + target + '">View BGCs &rarr;</a></td>');
@@ -99,12 +128,20 @@ $(document).ready(function () {
     function render() {
         var query = ($("#bins-filter").val() || "").toLowerCase();
         var showEmpty = $("#bins-show-empty").prop("checked");
+        var taxon = ($("#bins-taxon-filter").val() || "").toLowerCase();
+        var $tiers = $(".bins-tier-filter");
+        var tiers = $tiers.filter(":checked").map(function () { return this.value; }).get();
         var html = [];
         var shown = 0;
         for (var i = 0; i < _bins.length; i++) {
             var bin = _bins[i];
             if (!showEmpty && bin.bgcs === 0) continue;
-            if (query && bin.bin.toLowerCase().indexOf(query) === -1) continue;
+            if (_exactBin !== null ? bin.bin !== _exactBin
+                                   : query && bin.bin.toLowerCase().indexOf(query) === -1) continue;
+            if ($tiers.length && tiers.indexOf(bin.quality || NO_QUALITY_LABEL) === -1) continue;
+            if (taxon && !bin.taxonomy_ranks.some(function (rank) {
+                return rank.toLowerCase().indexOf(taxon) > -1;
+            })) continue;
             html.push(renderRow(bin, i, false));
             shown++;
         }
@@ -116,14 +153,22 @@ $(document).ready(function () {
         $("#bins-table-title").text("Genome Bins (" + shown + " of " + _bins.length + ")");
     }
 
+    function _sortValue(bin, col) {
+        if (col === "extra") return bin.extra[_sortExtra] || "";
+        if (col === "quality") return bin.quality ? _tierRank[bin.quality] : null;
+        return bin[col];
+    }
+
     function sortBins(col, asc) {
         _sortColumn = col;
         _sortAsc = asc;
         var isNumeric = _numericKeys[col];
         _bins.sort(function (a, b) {
-            var va = a[col];
-            var vb = b[col];
+            var va = _sortValue(a, col);
+            var vb = _sortValue(b, col);
             if (isNumeric) {
+                // missing values always sort last
+                if (va === null || vb === null) return (va === null) - (vb === null);
                 return asc ? va - vb : vb - va;
             }
             va = String(va).toLowerCase();
@@ -139,7 +184,9 @@ $(document).ready(function () {
         if ($(this).attr("data-no-sort") === "true") return;
         var key = $(this).attr("data-sort-key");
         if (!key) return;
-        var asc = (_sortColumn === key) ? !_sortAsc : true;
+        var extra = $(this).attr("data-extra") || null;
+        var asc = (_sortColumn === key && _sortExtra === extra) ? !_sortAsc : true;
+        _sortExtra = extra;
         $("#bins-table thead th").removeClass("sort-asc sort-desc");
         $(this).addClass(asc ? "sort-asc" : "sort-desc");
         sortBins(key, asc);
@@ -147,11 +194,22 @@ $(document).ready(function () {
 
     var _filterTimer = null;
     $("#bins-filter").on("keyup", function () {
+        _exactBin = null;
         clearTimeout(_filterTimer);
         _filterTimer = setTimeout(render, 150);
     });
 
-    $("#bins-show-empty").on("change", render);
+    $("#bins-show-empty, .bins-tier-filter").on("change", render);
+    $("#bins-taxon-filter").on("keyup", function () {
+        clearTimeout(_filterTimer);
+        _filterTimer = setTimeout(render, 150);
+    });
+
+    // region pages link here as bins.html#bin=<name>
+    if (window.location.hash.indexOf("#bin=") === 0) {
+        _exactBin = decodeURIComponent(window.location.hash.slice(5));
+        $("#bins-filter").val(_exactBin);
+    }
 
     // "View BGCs" — hand the bin's regions to regions.html, as the dashboard's
     // "View detailed results for selection" does

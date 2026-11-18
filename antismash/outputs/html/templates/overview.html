@@ -166,6 +166,10 @@
   <script src="regions.js"></script>
 {% if lazy_loading %}
   <script src="regions_data/index.js"></script>
+{% if options.html_bins %}
+  <script src="regions_data/bins.js"></script>
+  <script src="js/region_bins.js"></script>
+{% endif %}
   <script src="js/pako_inflate.min.js"></script>
   <script src="js/lazy_loader.js"></script>
 {% endif %}

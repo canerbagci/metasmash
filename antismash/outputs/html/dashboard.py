@@ -7,7 +7,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
 from antismash.common.layers import RecordLayer, RegionLayer
-from antismash.outputs.html.bins import get_bin
+from antismash.outputs.html.bins import BinsData, bins_filter_metadata, get_bin
 from antismash.outputs.html.streaming_summary import StreamingRecordSummary, StreamingRegionSummary
 
 
@@ -94,7 +94,7 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
                          records_without_regions: List[RecordLayer],
                          taxonomy_mapping: Optional[Dict[str, str]] = None,
                          skipped_record_count: int = 0,
-                         bins_mapping: Optional[Dict[str, str]] = None,
+                         bins_mapping: Optional[BinsData] = None,
                          ) -> Dict[str, Any]:
     """Build the data dict for the dashboard page.
 
@@ -105,7 +105,7 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
         records_with_regions: RecordLayer objects that have at least one region
         records_without_regions: RecordLayer objects with no regions
         taxonomy_mapping: optional mapping of contig_id to taxonomy lineage
-        bins_mapping: optional mapping of contig_id to genome bin name,
+        bins_mapping: optional parsed bins file,
                       None if no bins file was given
 
     Returns:
@@ -164,7 +164,7 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
             if has_taxonomy:
                 row["taxonomy"] = taxonomy_mapping.get(record.seq_record.id, "-")
             if bins_mapping is not None:
-                row["bin"] = get_bin(bins_mapping, record.seq_record.id, record.seq_record.original_id)
+                row["bin"] = get_bin(bins_mapping.contigs, record.seq_record.id, record.seq_record.original_id)
             bgc_table.append(row)
 
     # Convert defaultdicts to regular dicts for JSON serialization
@@ -176,8 +176,8 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
         "products_list": sorted(bgc_type_counts.keys()),
         "categories_list": sorted(bgc_category_counts.keys()),
     }
-    if has_bins:
-        filter_metadata["bins_list"] = sorted({row["bin"] for row in bgc_table if row["bin"]})
+    if bins_mapping is not None:
+        filter_metadata.update(bins_filter_metadata(bgc_table, bins_mapping))
     if bgc_table:
         sim_values = [r["similarity_percentage"] for r in bgc_table
                       if r["similarity_percentage"] >= 0]
@@ -201,6 +201,7 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
         "bgc_table": bgc_table,
         "has_taxonomy": has_taxonomy,
         "has_bins": has_bins,
+        "has_bin_quality": "bin_quality_list" in filter_metadata,
         "filter_metadata": filter_metadata,
     }
 
@@ -208,7 +209,7 @@ def build_dashboard_data(records_with_regions: List[RecordLayer],
 def build_dashboard_data_from_summaries(records_with_regions: List[StreamingRecordSummary],
                                         taxonomy_mapping: Optional[Dict[str, str]] = None,
                                         skipped_record_count: int = 0,
-                                        bins_mapping: Optional[Dict[str, str]] = None,
+                                        bins_mapping: Optional[BinsData] = None,
                                         ) -> Dict[str, Any]:
     """Build dashboard data from lightweight streaming summaries."""
     if taxonomy_mapping is None:
@@ -260,7 +261,7 @@ def build_dashboard_data_from_summaries(records_with_regions: List[StreamingReco
             if has_taxonomy:
                 row["taxonomy"] = taxonomy_mapping.get(record.id, "-")
             if bins_mapping is not None:
-                row["bin"] = get_bin(bins_mapping, record.id, record.original_id)
+                row["bin"] = get_bin(bins_mapping.contigs, record.id, record.original_id)
             bgc_table.append(row)
 
     type_counts = {k: dict(v) for k, v in sorted(bgc_type_counts.items())}
@@ -270,8 +271,8 @@ def build_dashboard_data_from_summaries(records_with_regions: List[StreamingReco
         "products_list": sorted(bgc_type_counts.keys()),
         "categories_list": sorted(bgc_category_counts.keys()),
     }
-    if has_bins:
-        filter_metadata["bins_list"] = sorted({row["bin"] for row in bgc_table if row["bin"]})
+    if bins_mapping is not None:
+        filter_metadata.update(bins_filter_metadata(bgc_table, bins_mapping))
     if bgc_table:
         sim_values = [r["similarity_percentage"] for r in bgc_table
                       if r["similarity_percentage"] >= 0]
@@ -295,5 +296,6 @@ def build_dashboard_data_from_summaries(records_with_regions: List[StreamingReco
         "bgc_table": bgc_table,
         "has_taxonomy": has_taxonomy,
         "has_bins": has_bins,
+        "has_bin_quality": "bin_quality_list" in filter_metadata,
         "filter_metadata": filter_metadata,
     }

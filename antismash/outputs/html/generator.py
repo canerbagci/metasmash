@@ -28,7 +28,7 @@ from antismash.common.secmet import Record
 from antismash.config import ConfigType
 from antismash.modules import tfbs_finder as tfbs, tta
 from antismash.outputs.html import js
-from antismash.outputs.html.bins import build_bins_page_data
+from antismash.outputs.html.bins import BinsData, build_bins_page_data, build_region_bins_lookup
 from antismash.custom_typing import AntismashModule, VisualisationModule
 
 from .visualisers import gene_table
@@ -391,9 +391,15 @@ def _script_json(data: Any) -> Any:
     return Markup(json.dumps(data).replace("<", "\\u003c"))
 
 
-def _write_bins_page(options_layer: OptionsLayer, page_title: str, bins_data: Dict[str, Any],
-                     output_dir: str) -> None:
-    """ Writes bins.html, the Genome Bins summary page. """
+def _write_bins_page(options_layer: OptionsLayer, page_title: str, bgc_table: List[Dict[str, Any]],
+                     bins: BinsData, output_dir: str) -> None:
+    """ Writes bins.html, the Genome Bins summary page, and the bin lookup
+        that region pages use for their bin line.
+    """
+    os.makedirs(os.path.join(output_dir, REGIONS_DATA_DIR), exist_ok=True)
+    with open(os.path.join(output_dir, REGIONS_DATA_DIR, "bins.js"), "w", encoding="utf-8") as handle:
+        handle.write(f"var regionBins = {_script_json(build_region_bins_lookup(bgc_table, bins))};\n")
+    bins_data = build_bins_page_data(bgc_table, bins)
     template = FileTemplate(os.path.join(TEMPLATE_PATH, "bins.html"))
     content = template.render(options=options_layer, page_title=page_title, data=bins_data,
                               bins_json=_script_json(bins_data))
@@ -746,7 +752,7 @@ def generate_streaming_dashboard(record_summaries: List[StreamingRecordSummary],
                                  options_layer: OptionsLayer, page_title: str,
                                  taxonomy_mapping: Optional[Dict[str, str]] = None,
                                  skipped_record_count: int = 0,
-                                 bins_mapping: Optional[Dict[str, str]] = None,
+                                 bins_mapping: Optional[BinsData] = None,
                                  ) -> Tuple[str, Dict[str, Any]]:
     """Generates the dashboard HTML page from lightweight streaming summaries.
 
@@ -771,6 +777,7 @@ def generate_streaming_dashboard(record_summaries: List[StreamingRecordSummary],
         dashboard_json=_script_json(data),
         has_taxonomy=has_taxonomy,
         has_bins=data["has_bins"],
+        has_bin_quality=data["has_bin_quality"],
     )
     return content, data
 
@@ -780,7 +787,7 @@ def finalize_streaming_html_output(lightweight_records: List[Dict[str, Any]],
                                    options: ConfigType, all_modules: List[AntismashModule],
                                    taxonomy_mapping: Optional[Dict[str, str]] = None,
                                    skipped_record_count: int = 0,
-                                   bins_mapping: Optional[Dict[str, str]] = None,
+                                   bins_mapping: Optional[BinsData] = None,
                                    ) -> None:
     """Streaming finalization that uses lightweight record summaries only."""
     import logging  # local import: timing instrumentation for the finalize tail
@@ -843,8 +850,7 @@ def finalize_streaming_html_output(lightweight_records: List[Dict[str, Any]],
     with open(os.path.join(options.output_dir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(dashboard_content)
     if bins_mapping is not None:
-        _write_bins_page(options_layer, page_title,
-                         build_bins_page_data(dashboard_data["bgc_table"], bins_mapping),
+        _write_bins_page(options_layer, page_title, dashboard_data["bgc_table"], bins_mapping,
                          options.output_dir)
     _t_dashboard = _time.monotonic()
 
@@ -863,7 +869,7 @@ def finalize_html_output(lightweight_records: List[Dict[str, Any]],
                           options: ConfigType, all_modules: List[AntismashModule],
                           taxonomy_mapping: Optional[Dict[str, str]] = None,
                           skipped_record_count: int = 0,
-                          bins_mapping: Optional[Dict[str, str]] = None,
+                          bins_mapping: Optional[BinsData] = None,
                           ) -> None:
     """ Streaming finalization: write the regions.js index, regions.html overview,
         and index.html dashboard after all records have been processed.
@@ -926,8 +932,7 @@ def finalize_html_output(lightweight_records: List[Dict[str, Any]],
     with open(os.path.join(options.output_dir, "index.html"), "w", encoding="utf-8") as fh:
         fh.write(dashboard_content)
     if bins_mapping is not None:
-        _write_bins_page(options_layer, page_title,
-                         build_bins_page_data(dashboard_data["bgc_table"], bins_mapping),
+        _write_bins_page(options_layer, page_title, dashboard_data["bgc_table"], bins_mapping,
                          options.output_dir)
 
 
@@ -991,7 +996,7 @@ def generate_dashboard(record_layers_with_regions: List[RecordLayer],
                        options_layer: OptionsLayer, page_title: str,
                        taxonomy_mapping: Optional[Dict[str, str]] = None,
                        skipped_record_count: int = 0,
-                       bins_mapping: Optional[Dict[str, str]] = None,
+                       bins_mapping: Optional[BinsData] = None,
                        ) -> Tuple[str, Dict[str, Any]]:
     """ Generates the dashboard HTML page.
 
@@ -1017,6 +1022,7 @@ def generate_dashboard(record_layers_with_regions: List[RecordLayer],
         dashboard_json=_script_json(data),
         has_taxonomy=has_taxonomy,
         has_bins=data["has_bins"],
+        has_bin_quality=data["has_bin_quality"],
     )
     return content, data
 

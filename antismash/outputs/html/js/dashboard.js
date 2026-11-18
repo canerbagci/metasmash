@@ -25,6 +25,7 @@ $(document).ready(function () {
     var _selectedAnchors = {};  // anchor_id -> true
     var _hasTaxonomy = dashboardData.has_taxonomy || false;
     var _hasBins = dashboardData.has_bins || false;
+    var _hasBinQuality = dashboardData.has_bin_quality || false;
     // matches UNBINNED_LABEL in bins.py; rows on unbinned contigs have an empty bin
     var UNBINNED_LABEL = "Unbinned";
     var _meta = dashboardData.filter_metadata || {};
@@ -46,7 +47,8 @@ $(document).ready(function () {
         similarityMax: _meta.similarity_max || 100,
         selectedTypes: [],       // empty = all
         selectedCategories: [],  // empty = all
-        selectedBins: []         // empty = all
+        selectedBins: [],        // empty = all
+        selectedBinQualities: [] // empty = all
     };
 
     // Store defaults so we can detect active filters
@@ -106,6 +108,12 @@ $(document).ready(function () {
                 return b === UNBINNED_LABEL || binsList.indexOf(b) > -1;
             });
         }
+        var qualityList = _meta.bin_quality_list || [];
+        if (_hasBinQuality && Array.isArray(saved.selectedBinQualities)) {
+            _filterState.selectedBinQualities = saved.selectedBinQualities.filter(function (q) {
+                return qualityList.indexOf(q) > -1;
+            });
+        }
     })();
 
     // Sync static UI controls to restored state
@@ -135,6 +143,7 @@ $(document).ready(function () {
         var types = _filterState.selectedTypes;
         var cats = _filterState.selectedCategories;
         var bins = _filterState.selectedBins;
+        var qualities = _filterState.selectedBinQualities;
         var simActive = sMin !== _defaults.similarityMin || sMax !== _defaults.similarityMax;
 
         _filteredRows = _allRows.filter(function (row) {
@@ -189,6 +198,9 @@ $(document).ready(function () {
 
             // Bin multi-select
             if (bins.length > 0 && bins.indexOf(row.bin || UNBINNED_LABEL) === -1) {
+                return false;
+            }
+            if (qualities.length > 0 && qualities.indexOf(row.bin_quality) === -1) {
                 return false;
             }
 
@@ -719,6 +731,9 @@ $(document).ready(function () {
     var resetBinMS = _hasBins
         ? initMultiSelect("#adv-ms-bin", (_meta.bins_list || []).concat([UNBINNED_LABEL]), "selectedBins", "All bins")
         : null;
+    var resetBinQualityMS = _hasBinQuality
+        ? initMultiSelect("#adv-ms-bin-quality", _meta.bin_quality_list || [], "selectedBinQualities", "All qualities")
+        : null;
 
     // =========================================================================
     //  Chips + Clear All
@@ -748,6 +763,9 @@ $(document).ready(function () {
         }
         if (_filterState.selectedBins.length > 0) {
             chips.push({label: "Bins: " + _filterState.selectedBins.join(", "), key: "bins"});
+        }
+        if (_filterState.selectedBinQualities.length > 0) {
+            chips.push({label: "Bin quality: " + _filterState.selectedBinQualities.join(", "), key: "binQuality"});
         }
         var html = "";
         for (var i = 0; i < chips.length; i++) {
@@ -794,6 +812,9 @@ $(document).ready(function () {
             case "bins":
                 if (resetBinMS) resetBinMS();
                 break;
+            case "binQuality":
+                if (resetBinQualityMS) resetBinQualityMS();
+                break;
         }
         applyAllFilters();
     }
@@ -817,6 +838,7 @@ $(document).ready(function () {
         if (resetTypeMS) resetTypeMS();
         if (resetCatMS) resetCatMS();
         if (resetBinMS) resetBinMS();
+        if (resetBinQualityMS) resetBinQualityMS();
 
         applyAllFilters();
     });

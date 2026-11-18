@@ -26,7 +26,7 @@ from antismash.outputs.html.generator import (
     generate_webpage, generate_dashboard, find_local_antismash_js_path,
     _strip_leading_whitespace, _write_bins_page,
 )
-from antismash.outputs.html.bins import build_bins_page_data, load_bins_mapping
+from antismash.outputs.html.bins import check_bins_header, load_bins_mapping
 from antismash.outputs.html.taxonomy import parse_taxonomy_file
 
 NAME = "html"
@@ -76,8 +76,10 @@ def get_arguments() -> ModuleArgs:
                     action=ReadableFullPathAction,
                     default="",
                     metavar="PATH",
-                    help=("Path to a two-column TSV file mapping contig IDs to genome bin "
-                          "names, used for the Genome Bins page and the dashboard."))
+                    help=("TSV file assigning contigs to genome bins, one 'contig<TAB>bin' per line. "
+                          "To add per-bin information, start the file with a header line such as "
+                          "'#contig<TAB>bin<TAB>completeness<TAB>contamination<TAB>taxonomy'; "
+                          "any other columns are shown as-is on the Genome Bins page."))
     return args
 
 
@@ -106,8 +108,10 @@ def check_prereqs(_options: ConfigType) -> List[str]:
     return prepare_data()
 
 
-def check_options(_options: ConfigType) -> List[str]:
-    """ Check options, but none to check """
+def check_options(options: ConfigType) -> List[str]:
+    """ Checks the bins file header, so a broken one fails before the analysis """
+    if options.html_bins:
+        return check_bins_header(options.html_bins)
     return []
 
 
@@ -180,8 +184,7 @@ def write(records: List[Record], results: List[Dict[str, ModuleResults]],
         result_file.write(dashboard_content)
 
     if bins_mapping is not None:
-        _write_bins_page(options_layer, page_title,
-                         build_bins_page_data(dashboard_data["bgc_table"], bins_mapping),
+        _write_bins_page(options_layer, page_title, dashboard_data["bgc_table"], bins_mapping,
                          options.output_dir)
 
 

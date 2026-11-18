@@ -42,3 +42,30 @@ def test_bin_names_break_after_separators_and_stay_escaped():
         " _breakableName('<b>&x')]));")
     result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout
     assert json.loads(result) == ["output/<wbr>bin_<wbr>1.<wbr>a-<wbr>b", "&lt;b&gt;&amp;x"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_extra_bin_values_are_escaped():
+    with open(os.path.join(JS_DIR, "bins.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    helpers = [re.search(r"function %s\(\w+\) \{.*?\n    \}" % name, source, re.S)
+               for name in ("_escapeHtml", "_renderExtraCell")]
+    assert all(helpers)
+    program = "\n".join(match.group(0) for match in helpers) + (
+        "\nprocess.stdout.write(JSON.stringify([_renderExtraCell('<script>\"x\"'), _renderExtraCell('')]));")
+    result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout
+    assert json.loads(result) == ["&lt;script&gt;&quot;x&quot;", "-"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_region_bin_line():
+    with open(os.path.join(JS_DIR, "region_bins.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    program = source + (
+        '\nvar regionBins = {"r1c1": {"bin": "<b>", "quality": "Medium", "completeness": 60,'
+        ' "contamination": 2.04, "taxonomy": ""}};'
+        '\nprocess.stdout.write(JSON.stringify([regionBinLine("r1c1"), regionBinLine("nope")]));')
+    result = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout
+    assert json.loads(result) == [
+        '<div class="region-bin-line">Bin <a href="bins.html#bin=%3Cb%3E">&lt;b&gt;</a>'
+        ' · Medium (60.0% / 2.0%)</div>', ""]

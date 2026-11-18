@@ -119,6 +119,11 @@ var lazyRegionLoader = (function () {
         _bound[anchor] = false;
         if (typeof regionHTML !== "undefined" && regionHTML[anchor]) {
             container.innerHTML = regionHTML[anchor];
+            var binLine = typeof regionBinLine === "function" ? regionBinLine(anchor) : "";
+            var heading = container.querySelector(".description-container > .heading");
+            if (binLine && heading) {
+                heading.insertAdjacentHTML("afterend", binLine);
+            }
         } else {
             // Minimal fallback — just provide an SVG container
             container.innerHTML =

@@ -20,6 +20,7 @@ from antismash.common.secmet.test.helpers import DummyCDS, DummyProtocluster, Du
 from antismash.common.test.helpers import DummyRecord
 from antismash.config import build_config, destroy_config, update_config
 from antismash.outputs.html import generator
+from antismash.outputs.html.bins import BinInfo, BinsData
 from antismash.outputs.html.dashboard import build_dashboard_data, build_dashboard_data_from_summaries
 from antismash.outputs.html.generator import (
     generate_webpage,
@@ -90,9 +91,15 @@ class TestOutput(unittest.TestCase):
             update_config({"output_dir": temp_dir})
             _, with_regions, without_regions, _, _ = generate_webpage([record], [{}], self.options,
                                                                       get_all_modules())
-        data = build_dashboard_data(with_regions, without_regions, bins_mapping={record.id: "bin.1"})
+        data = build_dashboard_data(with_regions, without_regions, bins_mapping=BinsData.from_mapping({record.id: "bin.1"}))
         assert data["bgc_table"][0]["bin"] == "bin.1"
         assert data["has_bins"] is True
+        assert data["has_bin_quality"] is False
+
+        bins = BinsData.from_mapping({record.id: "bin.1"})
+        bins.bins["bin.1"] = BinInfo(completeness=95.0, contamination=1.0)
+        data = build_dashboard_data(with_regions, without_regions, bins_mapping=bins)
+        assert data["bgc_table"][0]["bin_quality"] == "High-quality"
 
 
 class TestJavascriptPresence(unittest.TestCase):
@@ -261,18 +268,47 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
         assert data["bgc_table"][0]["taxonomy"] == "Root; Test"
 
     def test_build_dashboard_data_from_summaries_with_bins(self):
-        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping={"record-1": "bin.7"})
+        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping=BinsData.from_mapping({"record-1": "bin.7"}))
         assert data["bgc_table"][0]["bin"] == "bin.7"
         assert data["has_bins"] is True
         assert data["filter_metadata"]["bins_list"] == ["bin.7"]
 
+    def test_dashboard_bin_quality(self):
+        bins = BinsData.from_mapping({"record-1": "bin.7"})
+        bins.bins["bin.7"] = BinInfo(completeness=95.0, contamination=1.0)
+        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping=bins)
+        assert data["has_bin_quality"] is True
+        assert data["bgc_table"][0]["bin_quality"] == "High-quality"
+        assert data["filter_metadata"]["bin_quality_list"] == ["High-quality"]
+
+    def test_dashboard_bin_quality_no_info(self):
+        bins = BinsData.from_mapping({"record-1": "bin.7", "x": "bin.8"})
+        bins.bins["bin.8"] = BinInfo(completeness=60.0, contamination=2.0)
+        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping=bins)
+        assert data["bgc_table"][0]["bin_quality"] == "No quality info"
+        assert data["filter_metadata"]["bin_quality_list"] == ["No quality info"]
+
+    def test_dashboard_bin_quality_unbinned(self):
+        bins = BinsData.from_mapping({"x": "bin.8"})
+        bins.bins["bin.8"] = BinInfo(completeness=60.0, contamination=2.0)
+        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping=bins)
+        assert data["bgc_table"][0]["bin_quality"] == "Unbinned"
+        assert data["filter_metadata"]["bin_quality_list"] == ["Unbinned"]
+
+    def test_dashboard_bin_quality_absent_for_two_column_file(self):
+        data = build_dashboard_data_from_summaries([_bins_summary()],
+                                                   bins_mapping=BinsData.from_mapping({"record-1": "bin.7"}))
+        assert data["has_bin_quality"] is False
+        assert "bin_quality" not in data["bgc_table"][0]
+        assert "bin_quality_list" not in data["filter_metadata"]
+
     def test_summaries_match_original_id(self):
         summary = _bins_summary(record_id="record-1_2", original_id="record-1")
-        data = build_dashboard_data_from_summaries([summary], bins_mapping={"record-1": "bin.7"})
+        data = build_dashboard_data_from_summaries([summary], bins_mapping=BinsData.from_mapping({"record-1": "bin.7"}))
         assert data["bgc_table"][0]["bin"] == "bin.7"
 
     def test_summaries_unbinned_row(self):
-        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping={"other": "bin.1"})
+        data = build_dashboard_data_from_summaries([_bins_summary()], bins_mapping=BinsData.from_mapping({"other": "bin.1"}))
         assert data["bgc_table"][0]["bin"] == ""
         assert data["filter_metadata"]["bins_list"] == []
 
@@ -332,9 +368,56 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
                     pages[name] = handle.read()
         return pages
 
+    def test_bins_page_metadata_columns(self):
+        bins = BinsData.from_mapping({"record-1": "bin.7"})
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, bins)
+        assert "<th data-sort-key=\"quality\">" not in pages["bins.html"]
+        assert "bins-tier-filter" not in pages["bins.html"]
+
+        bins.bins["bin.7"] = BinInfo(95.0, 1.0, "Bacteria;Streptomyces", {"<b>note": "x"})
+        bins.extra_columns = ["<b>note"]
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, bins)
+        assert "<th data-sort-key=\"quality\">" in pages["bins.html"]
+        assert "bins-tier-filter" in pages["bins.html"]
+        assert "bins-taxon-filter" in pages["bins.html"]
+        assert "&lt;b&gt;note" in pages["bins.html"] and "<b>note</th>" not in pages["bins.html"]
+        assert "High-quality bins" in pages["bins.html"]
+
+        bins.bins["bin.8"] = BinInfo()
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, bins)
+        assert "Bins without quality info" in pages["bins.html"]
+        assert "No quality info bins" not in pages["bins.html"]
+
+    def test_dashboard_bin_quality_filter(self):
+        bins = BinsData.from_mapping({"record-1": "bin.7"})
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, bins)
+        assert "adv-ms-bin-quality" not in pages["index.html"]
+
+        bins.bins["bin.7"] = BinInfo(95.0, 1.0)
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, bins)
+        assert "adv-ms-bin-quality" in pages["index.html"]
+
+    def test_region_bins_lookup_written(self):
+        with TemporaryDirectory() as temp_dir:
+            self._finalize_with_bins(temp_dir, BinsData.from_mapping({"record-1": "bin.7"}))
+            with open(os.path.join(temp_dir, "regions_data", "bins.js"), encoding="utf-8") as handle:
+                assert handle.read().startswith('var regionBins = {"r1c1":{"bin":"bin.7"')
+            for name in ["regions.html", "region.html"]:
+                with open(os.path.join(temp_dir, name), encoding="utf-8") as handle:
+                    assert "js/region_bins.js" in handle.read()
+        with TemporaryDirectory() as temp_dir:
+            pages = self._finalize_with_bins(temp_dir, None)
+            assert not os.path.exists(os.path.join(temp_dir, "regions_data", "bins.js"))
+        assert "region_bins.js" not in pages["regions.html"]
+
     def test_bins_page_written(self):
         with TemporaryDirectory() as temp_dir:
-            pages = self._finalize_with_bins(temp_dir, {"record-1": "bin.7"})
+            pages = self._finalize_with_bins(temp_dir, BinsData.from_mapping({"record-1": "bin.7"}))
         assert "var binsData =" in pages["bins.html"]
         assert '"bin.7"' in pages["bins.html"]
         assert "js/bins.js" in pages["bins.html"]
@@ -343,13 +426,13 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
 
     def test_bins_page_written_for_empty_mapping(self):
         with TemporaryDirectory() as temp_dir:
-            pages = self._finalize_with_bins(temp_dir, {})
+            pages = self._finalize_with_bins(temp_dir, BinsData.from_mapping({}))
         assert '"bins_imported":0' in pages["bins.html"]
 
     def test_bin_names_cannot_close_inline_scripts(self):
         name = "</script><script>alert(1)</script>"
         with TemporaryDirectory() as temp_dir:
-            pages = self._finalize_with_bins(temp_dir, {"record-1": name})
+            pages = self._finalize_with_bins(temp_dir, BinsData.from_mapping({"record-1": name}))
         for page in ["bins.html", "index.html"]:
             assert name not in pages[page], page
             assert "\\u003c/script>" in pages[page], page
@@ -363,7 +446,7 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
 
     def test_regions_banner_uses_and_clears_bin_label(self):
         with TemporaryDirectory() as temp_dir:
-            pages = self._finalize_with_bins(temp_dir, {"record-1": "bin.7"})
+            pages = self._finalize_with_bins(temp_dir, BinsData.from_mapping({"record-1": "bin.7"}))
         regions = pages["regions.html"]
         assert 'sessionStorage.getItem("metasmash_bgc_selection_label")' in regions
         assert 'sessionStorage.removeItem("metasmash_bgc_selection_label")' in regions
@@ -371,7 +454,7 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
     def test_dashboard_bin_column(self):
         options_layer = OptionsLayer(self.options, get_all_modules())
         content, _ = generator.generate_streaming_dashboard(
-            [_bins_summary()], options_layer, "title", bins_mapping={"record-1": "bin.7"})
+            [_bins_summary()], options_layer, "title", bins_mapping=BinsData.from_mapping({"record-1": "bin.7"}))
         assert 'data-sort-key="bin"' in content
         assert 'id="adv-ms-bin"' in content
         content, _ = generator.generate_streaming_dashboard([_bins_summary()], options_layer, "title")

@@ -111,6 +111,18 @@
             </div>
           </div>
           {% endif %}
+          {% if has_bin_quality %}
+          <div class="adv-multiselect" id="adv-ms-bin-quality">
+            <span class="adv-row-label">Bin quality</span>
+            <div class="adv-ms-control">
+              <div class="adv-ms-display" tabindex="0">All qualities</div>
+              <div class="adv-ms-dropdown" style="display:none;">
+                <input type="text" class="adv-ms-search" placeholder="Search qualities..." />
+                <div class="adv-ms-options"></div>
+              </div>
+            </div>
+          </div>
+          {% endif %}
         </div>
       </div>
     </div>

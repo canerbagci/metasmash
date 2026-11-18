@@ -800,9 +800,20 @@ table.dashboard-table td.bins-name-cell {
     overflow-wrap: anywhere;
 }
 
+// the optional bin columns don't fit the fixed column widths
+table.dashboard-table.bins-table-auto {
+    table-layout: auto;
+}
+
 table.dashboard-table td.bins-categories-cell {
     white-space: normal;
     overflow: visible;
+}
+
+.region-bin-line {
+    font-size: 85%;
+    color: #555;
+    margin: 0.2em 0 0.4em;
 }
 
 table.dashboard-table tbody tr.bins-unbinned-row {
