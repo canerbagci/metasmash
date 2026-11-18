@@ -69,3 +69,25 @@ def test_region_bin_line():
     assert json.loads(result) == [
         '<div class="region-bin-line">Bin <a href="bins.html#bin=%3Cb%3E">&lt;b&gt;</a>'
         ' · Medium (60.0% / 2.0%)</div>', ""]
+
+
+def _run_bins_helpers(names, expression):
+    with open(os.path.join(JS_DIR, "bins.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    helpers = [re.search(r"function %s\([\w, ]*\) \{.*?\n    \}" % name, source, re.S) for name in names]
+    assert all(helpers)
+    program = "\n".join(match.group(0) for match in helpers) + f"\nprocess.stdout.write(JSON.stringify({expression}));"
+    return json.loads(subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True).stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_extra_values_sort_numerically_with_empty_last():
+    values = ["10", "", "9", "2.5", "abc"]
+    assert _run_bins_helpers(["_compareExtra"], f"{json.dumps(values)}.sort(_compareExtra)") == \
+        ["2.5", "9", "10", "abc", ""]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_bin_from_hash():
+    assert _run_bins_helpers(["_binFromHash"], "[_binFromHash('#bin=a%2Fb'), _binFromHash('#bin=%E0%A4%A'),"
+                                               " _binFromHash('#other')]") == ["a/b", None, None]

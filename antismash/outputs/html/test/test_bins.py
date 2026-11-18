@@ -304,11 +304,11 @@ def test_page_data_metadata_columns():
     assert a["quality"] == TIER_HIGH
     assert a["taxonomy_lowest"] == "Streptomyces"
     assert a["taxonomy_ranks"] == ["Bacteria", "Streptomyces"]
-    assert a["extra"] == {"x16s": "S"}
+    assert a["extra"] == ["S"]
     assert data["columns"] == {"quality": True, "completeness": True, "contamination": True, "taxonomy": True}
     assert data["extra_columns"] == ["x16s"]
     assert data["summary"]["tiers"] == [[TIER_HIGH, 1], ["No quality info", 1]]
-    assert data["unbinned"]["quality"] == "" and data["unbinned"]["extra"] == {}
+    assert data["unbinned"]["quality"] == "" and data["unbinned"]["extra"] == [""]
 
 
 def test_page_data_two_column_file_unchanged():

@@ -803,6 +803,11 @@ table.dashboard-table td.bins-name-cell {
 // the optional bin columns don't fit the fixed column widths
 table.dashboard-table.bins-table-auto {
     table-layout: auto;
+
+    td.bins-name-cell {
+        overflow-wrap: normal;
+        min-width: 12em;
+    }
 }
 
 table.dashboard-table td.bins-categories-cell {

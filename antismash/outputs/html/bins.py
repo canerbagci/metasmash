@@ -321,7 +321,8 @@ def build_region_bins_lookup(bgc_table: List[Dict[str, Any]], bins: BinsData) ->
     return lookup
 
 
-def _bin_row(name: str, contigs: Optional[int], rows: List[Dict[str, Any]], info: BinInfo) -> Dict[str, Any]:
+def _bin_row(name: str, contigs: Optional[int], rows: List[Dict[str, Any]], info: BinInfo,
+             extra_columns: List[str]) -> Dict[str, Any]:
     rows = sorted(rows, key=lambda row: (row["record_index"], row["region_number"]))
     category_counts: Counter = Counter()
     for row in rows:
@@ -343,7 +344,8 @@ def _bin_row(name: str, contigs: Optional[int], rows: List[Dict[str, Any]], info
         "taxonomy": info.taxonomy,
         "taxonomy_lowest": lowest_rank(info.taxonomy),
         "taxonomy_ranks": taxonomy_ranks(info.taxonomy),
-        "extra": info.extra,
+        # a list in column order, so column names never become JS object keys
+        "extra": [info.extra.get(column, "") for column in extra_columns],
     }
 
 
@@ -369,11 +371,12 @@ def build_bins_page_data(bgc_table: List[Dict[str, Any]], bins: BinsData) -> Dic
         else:
             unbinned_rows.append(row)
 
-    bin_rows = [_bin_row(name, contig_counts.get(name, 0), rows, bins.bins.get(name, BinInfo()))
+    infos = list(bins.bins.values())
+    extra_columns = [name for name in bins.extra_columns if any(info.extra.get(name) for info in infos)]
+    bin_rows = [_bin_row(name, contig_counts.get(name, 0), rows, bins.bins.get(name, BinInfo()), extra_columns)
                 for name, rows in rows_by_bin.items()]
     bin_rows.sort(key=lambda bin_row: (-bin_row["bgcs"], bin_row["bin"]))
 
-    infos = list(bins.bins.values())
     summary: Dict[str, Any] = {
         "bins_imported": len(contig_counts),
         "bins_with_bgcs": sum(1 for bin_row in bin_rows if bin_row["bgcs"]),
@@ -387,12 +390,12 @@ def build_bins_page_data(bgc_table: List[Dict[str, Any]], bins: BinsData) -> Dic
     return {
         "summary": summary,
         "bins": bin_rows,
-        "unbinned": _bin_row(UNBINNED_LABEL, None, unbinned_rows, BinInfo()),
+        "unbinned": _bin_row(UNBINNED_LABEL, None, unbinned_rows, BinInfo(), extra_columns),
         "columns": {
             "quality": bins.has_quality(),
             "completeness": any(info.completeness is not None for info in infos),
             "contamination": any(info.contamination is not None for info in infos),
             "taxonomy": bins.has_taxonomy(),
         },
-        "extra_columns": [name for name in bins.extra_columns if any(info.extra.get(name) for info in infos)],
+        "extra_columns": extra_columns,
     }

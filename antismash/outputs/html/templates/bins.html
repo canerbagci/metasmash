@@ -66,7 +66,7 @@
             <th data-sort-key="known_hits" style="width: 9%;">Known hits</th>
             <th data-no-sort="true">Categories</th>
             {% for name in data.extra_columns %}
-            <th data-sort-key="extra" data-extra="{{name}}">{{name}}</th>
+            <th data-sort-key="extra" data-extra="{{ loop.index0 }}">{{name}}</th>
             {% endfor %}
             <th data-no-sort="true" style="width: 9em;"></th>
           </tr>

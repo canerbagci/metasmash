@@ -51,6 +51,26 @@ $(document).ready(function () {
         return value ? _escapeHtml(value) : "-";
     }
 
+    // Numbers compare as numbers, anything else as text; empty values always last
+    function _compareExtra(a, b) {
+        if (!a || !b) return !a - !b;
+        var na = Number(a), nb = Number(b);
+        if (isFinite(na) && isFinite(nb)) return na - nb;
+        a = a.toLowerCase();
+        b = b.toLowerCase();
+        return a < b ? -1 : (a > b ? 1 : 0);
+    }
+
+    // region pages link here as bins.html#bin=<name>
+    function _binFromHash(hash) {
+        if (hash.indexOf("#bin=") !== 0) return null;
+        try {
+            return decodeURIComponent(hash.slice(5));
+        } catch (e) {
+            return null;
+        }
+    }
+
     function _categoryLabel(pair) {
         return pair[1] > 1 ? pair[0] + " ×" + pair[1] : pair[0];
     }
@@ -113,7 +133,7 @@ $(document).ready(function () {
         html.push('<td class="digits">' + _formatNumber(bin.known_hits) + '</td>');
         html.push('<td class="bins-categories-cell">' + renderCategories(bin.categories) + '</td>');
         for (var i = 0; i < _extraColumns.length; i++) {
-            html.push('<td>' + _renderExtraCell(bin.extra[_extraColumns[i]]) + '</td>');
+            html.push('<td>' + _renderExtraCell(bin.extra[i]) + '</td>');
         }
         if (bin.bgcs > 0) {
             var target = isUnbinned ? "unbinned" : String(index);
@@ -154,7 +174,6 @@ $(document).ready(function () {
     }
 
     function _sortValue(bin, col) {
-        if (col === "extra") return bin.extra[_sortExtra] || "";
         if (col === "quality") return bin.quality ? _tierRank[bin.quality] : null;
         return bin[col];
     }
@@ -164,6 +183,11 @@ $(document).ready(function () {
         _sortAsc = asc;
         var isNumeric = _numericKeys[col];
         _bins.sort(function (a, b) {
+            if (col === "extra") {
+                var cmp = _compareExtra(a.extra[_sortExtra], b.extra[_sortExtra]);
+                // empty values stay last in both directions
+                return (!a.extra[_sortExtra] || !b.extra[_sortExtra] || asc) ? cmp : -cmp;
+            }
             var va = _sortValue(a, col);
             var vb = _sortValue(b, col);
             if (isNumeric) {
@@ -184,7 +208,8 @@ $(document).ready(function () {
         if ($(this).attr("data-no-sort") === "true") return;
         var key = $(this).attr("data-sort-key");
         if (!key) return;
-        var extra = $(this).attr("data-extra") || null;
+        var extra = $(this).attr("data-extra");
+        extra = extra === undefined ? null : Number(extra);
         var asc = (_sortColumn === key && _sortExtra === extra) ? !_sortAsc : true;
         _sortExtra = extra;
         $("#bins-table thead th").removeClass("sort-asc sort-desc");
@@ -205,9 +230,8 @@ $(document).ready(function () {
         _filterTimer = setTimeout(render, 150);
     });
 
-    // region pages link here as bins.html#bin=<name>
-    if (window.location.hash.indexOf("#bin=") === 0) {
-        _exactBin = decodeURIComponent(window.location.hash.slice(5));
+    _exactBin = _binFromHash(window.location.hash);
+    if (_exactBin !== null) {
         $("#bins-filter").val(_exactBin);
     }
 
