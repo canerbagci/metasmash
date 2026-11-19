@@ -20,10 +20,10 @@ import pkgutil
 import pstats
 import shutil
 import time
-import tempfile
 import copy
 import gc
 import traceback
+import zipfile
 from typing import cast, Any, Dict, Iterable, Iterator, List, Optional, TextIO, Tuple, Union
 
 from Bio import SeqIO
@@ -50,6 +50,7 @@ from antismash.common.secmet import Record
 from antismash.common import subprocessing
 from antismash.detection import DetectionStage
 from antismash.outputs import html
+from antismash.outputs.html.generator import REGIONS_DATA_DIR
 from antismash.support import genefinding
 from antismash.custom_typing import AntismashModule
 
@@ -673,16 +674,39 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
         logging.debug("Writing final genbank file to '%s'", combined_filename)
         hl_seqio.write(bio_records, combined_filename)
 
-    zipfile = base_filename + ".zip"
-    if os.path.exists(zipfile):
-        os.remove(zipfile)
+    zip_path = base_filename + ".zip"
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
     if options.zip_output:
-        logging.debug("Zipping output to '%s'", zipfile)
-        with tempfile.NamedTemporaryFile(prefix="as_zip_tmp", suffix=".zip") as temp:
-            shutil.make_archive(temp.name.replace(".zip", ""), "zip", root_dir=options.output_dir)
-            shutil.copy(temp.name, zipfile)
-            os.chmod(zipfile, 0o644)
-        assert os.path.exists(zipfile)
+        logging.debug("Zipping output to '%s'", zip_path)
+        zip_output_dir(options.output_dir, zip_path)
+
+
+# already compressed, so deflating them again only costs time
+_STORED_SUFFIXES = (".gz", ".zip", ".png", ".jpg", ".jpeg")
+
+
+def zip_output_dir(output_dir: str, zip_path: str) -> None:
+    """Zips the contents of output_dir to zip_path, which may be inside it.
+    The zip is written as zip_path + ".part" and renamed when complete.
+    """
+    partial = zip_path + ".part"
+    skip = {os.path.abspath(zip_path), os.path.abspath(partial)}
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as handle:
+        for root, dirs, files in os.walk(output_dir):
+            dirs.sort()
+            rel_root = os.path.relpath(root, output_dir)
+            if rel_root != ".":
+                handle.write(root, rel_root)
+            for name in sorted(files):
+                path = os.path.join(root, name)
+                if os.path.abspath(path) in skip:
+                    continue
+                arcname = os.path.normpath(os.path.join(rel_root, name))
+                stored = name.endswith(_STORED_SUFFIXES) or arcname.startswith(REGIONS_DATA_DIR + os.sep)
+                handle.write(path, arcname, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
+    os.chmod(partial, 0o644)
+    os.replace(partial, zip_path)
 
 
 def canonical_base_filename(input_file: str, directory: str, options: ConfigType) -> str:
@@ -2136,16 +2160,12 @@ def _run_antismash_streaming(sequence_file: str, options: ConfigType,
     # GenBank output for records WITHOUT regions was handled during Phase 2;
     # only zip remains
     base_filename = canonical_base_filename(input_basename, options.output_dir, options)
-    zipfile = base_filename + ".zip"
-    if os.path.exists(zipfile):
-        os.remove(zipfile)
+    zip_path = base_filename + ".zip"
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
     if options.zip_output:
-        logging.debug("Zipping output to '%s'", zipfile)
-        with tempfile.NamedTemporaryFile(prefix="as_zip_tmp", suffix=".zip") as temp:
-            shutil.make_archive(temp.name.replace(".zip", ""), "zip", root_dir=options.output_dir)
-            shutil.copy(temp.name, zipfile)
-            os.chmod(zipfile, 0o644)
-        assert os.path.exists(zipfile)
+        logging.debug("Zipping output to '%s'", zip_path)
+        zip_output_dir(options.output_dir, zip_path)
 
     running_time = datetime.now() - start_time
     streaming_complete_extra: Dict[str, Union[int, str]] = {
