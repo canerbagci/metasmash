@@ -27,6 +27,7 @@ from antismash.common.module_results import ModuleResults
 from antismash.common.secmet import Record
 from antismash.config import ConfigType
 from antismash.modules import tfbs_finder as tfbs, tta
+from antismash.outputs import gbk as gbk_output
 from antismash.outputs.html import js
 from antismash.outputs.html.bins import BinsData, build_bins_page_data, build_region_bins_lookup
 from antismash.custom_typing import AntismashModule, VisualisationModule
@@ -139,7 +140,7 @@ class StaticSymbolLegend(SymbolLegend, StaticLegend):
 
 
 LEGENDS = [
-    Legend(css_class="legend-type-biosynthetic", label="core_biosynthetic genes"),
+    Legend(css_class="legend-type-biosynthetic", label="core biosynthetic genes"),
     Legend(css_class="legend-type-biosynthetic-additional", label="additional biosynthetic genes"),
     Legend(css_class="legend-type-transport", label="transport related genes"),
     Legend(css_class="legend-type-regulatory", label="regulatory genes"),
@@ -978,8 +979,12 @@ def generate_webpage(records: List[Record], results: List[Dict[str, ModuleResult
                               records_without_regions=record_layers_without_regions,
                               skipped_record_count=skipped_record_count,
                               svg_tooltip=svg_tooltip, get_region_css=js.get_region_css,
+<<<<<<< HEAD
                               as_js_url=as_js_url, tta_name=tta.__name__, tfbs_name=tfbs.__name__,
                               lazy_loading=True, legends=legends,
+=======
+                              as_js_url=as_js_url, legends=legends, gbk_output=gbk_output,
+>>>>>>> upstream/master
                               )
 
     _write_region_page(options_layer, page_title, as_js_url, options.output_dir)
