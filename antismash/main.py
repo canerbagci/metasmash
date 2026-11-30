@@ -20,6 +20,7 @@ import pkgutil
 import pstats
 import shutil
 import time
+<<<<<<< HEAD
 import copy
 import gc
 import traceback
@@ -30,6 +31,10 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from helperlibs.bio import seqio as hl_seqio
+=======
+import tempfile
+from typing import cast, Any, Dict, Iterable, List, Optional, Union
+>>>>>>> upstream/master
 
 from antismash.config import (
     ConfigType,
@@ -277,13 +282,40 @@ def verify_options(options: ConfigType, modules: List[AntismashModule]) -> bool:
             True if no problems detected, otherwise False
     """
     errors_found: List[str] = []
+<<<<<<< HEAD
     configured_phase1_batch = int(getattr(options, "streaming_phase1_batch_size", 0) or 0)
     configured_phase2_window = int(getattr(options, "streaming_phase2_window_size", 0) or 0)
     if configured_phase1_batch < 0:
         errors_found.append("--streaming-phase1-batch-size must be >= 0")
     if configured_phase2_window < 0:
         errors_found.append("--streaming-phase2-window-size must be >= 0")
+=======
+    excluded_modules = set(options.excluded_modules)
+    included_modules = set(options.included_modules)
+    module_names = {module.NAME for module in modules}
+
+    # modules mentioned in restrictions must exist
+    if excluded_modules - module_names:
+        errors_found.append("Excluded module(s) not found: "
+                            + ", ".join(excluded_modules - module_names))
+    if included_modules - module_names:
+        errors_found.append("Enabled module(s) not found: "
+                            + ", ".join(included_modules - module_names))
+    # ensure there's no conflicts with args limiting which modules run
+    if included_modules:  # if there's no whitelist, there can't be a conflict
+        overlap = set(included_modules).intersection(excluded_modules)
+        if overlap:
+            pretty = ", ".join(sorted(overlap))
+            errors_found.append(
+                f"Module(s) in both explicitly excluded and explicitly included arguments: {pretty}"
+            )
+        if all(options.is_module_excluded(module.NAME) for module in modules):
+            errors_found.append("Module restriction options blocked all modules")
+
+>>>>>>> upstream/master
     for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
         try:
             logging.debug("Checking options for %s", module.__name__)
             errors_found.extend(module.check_options(options))
@@ -314,6 +346,7 @@ def run_detection(record: Record, options: ConfigType,
     """
     timings: Dict[str, float] = {}
 
+<<<<<<< HEAD
     try:
         # run full genome detections
         for module in _MODULES.detection[DetectionStage.FULL_GENOME]:
@@ -337,6 +370,34 @@ def run_detection(record: Record, options: ConfigType,
                     record.add_protocluster(protocluster)
                 for region in results.get_predicted_subregions():
                     record.add_subregion(region)
+=======
+    # run full genome detections
+    for module in _MODULES.detection[DetectionStage.FULL_GENOME]:
+        if options.is_module_excluded(module.NAME):
+            continue
+        run_module(record, module, options, module_results, timings)
+        results = module_results.get(module.__name__)
+        if results:
+            assert isinstance(results, ModuleResults)
+            logging.debug("Adding detection results from %s to record", module.__name__)
+            results.add_to_record(record)
+
+    # generate cluster predictions
+    logging.info("Detecting secondary metabolite clusters")
+    modules = list(_MODULES.detection[DetectionStage.AREA_FORMATION])
+    modules.extend(_MODULES.detection[DetectionStage.AREA_REFINEMENT])
+    for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
+        run_module(record, module, options, module_results, timings)
+        results = module_results.get(module.__name__)
+        if results:
+            assert isinstance(results, DetectionResults), f"{module.__name__}, {type(results)}"
+            for protocluster in results.get_predicted_protoclusters():
+                record.add_protocluster(protocluster)
+            for region in results.get_predicted_subregions():
+                record.add_subregion(region)
+>>>>>>> upstream/master
 
         logging.debug("%d protoclusters found in record %s", len(record.get_protoclusters()), record.id)
         logging.debug("%d subregions found in record %s", len(record.get_subregions()), record.id)
@@ -361,9 +422,27 @@ def run_detection(record: Record, options: ConfigType,
                 results.add_to_record(record)
 
         return timings
+<<<<<<< HEAD
     except Exception as e:
         logging.error("Detection failed for record %s: %s", record.id, str(e))
         raise
+=======
+
+    logging.info("%d region(s) detected in record", len(record.get_regions()))
+
+    # finally, run any detection limited to genes in clusters
+    for module in _MODULES.detection[DetectionStage.PER_AREA]:
+        if options.is_module_excluded(module.NAME):
+            continue
+        run_module(record, module, options, module_results, timings)
+        results = module_results.get(module.__name__)
+        if results:
+            assert isinstance(results, ModuleResults)
+            logging.debug("Adding detection results from %s to record", module.__name__)
+            results.add_to_record(record)
+
+    return timings
+>>>>>>> upstream/master
 
 
 def run_module(record: Record, module: AntismashModule, options: ConfigType,
@@ -435,6 +514,7 @@ def analyse_record(record: Record, options: ConfigType, modules: List[AntismashM
             a dictionary mapping module name to time taken
     """
     timings: Dict[str, float] = {}
+<<<<<<< HEAD
     try:
         # try to run the given modules over the record
         for module in modules:
@@ -443,6 +523,14 @@ def analyse_record(record: Record, options: ConfigType, modules: List[AntismashM
     except Exception as e:
         logging.error("Analysis failed for record %s: %s", record.id, str(e))
         raise
+=======
+    # try to run the given modules over the record
+    for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
+        run_module(record, module, options, previous_result, timings)
+    return timings
+>>>>>>> upstream/master
 
 
 def prepare_output_directory(name: str, input_file: str) -> None:
@@ -526,6 +614,7 @@ def write_profiling_results(profiler: cProfile.Profile, target: str) -> None:
         print(stream.getvalue())
 
 
+<<<<<<< HEAD
 def add_antismash_comments(records: List[Tuple[Record, SeqRecord]], options: ConfigType) -> None:
     """ Add antismash meta-annotation to records for genbank output
 
@@ -608,6 +697,8 @@ def _filter_records_for_output(
     return filtered_records, filtered_results, skipped_count, skipped_ids
 
 
+=======
+>>>>>>> upstream/master
 def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> None:
     """ Write output files (webpage, genbank files, etc) to the output directory
 
@@ -637,6 +728,8 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
         _filter_records_for_output(results.records, module_results_per_record, options)
 
     for module in get_output_modules():
+        if options.is_module_excluded(module.NAME):
+            continue
         if not module.is_enabled(options):
             continue
         logging.debug(" Writing relevant output files for %s ", module.__name__)
@@ -653,6 +746,7 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
         for val in results.timings_by_record.values():
             val[module.__name__] = duration
 
+<<<<<<< HEAD
     # convert records to biopython (only filtered records for output)
     bio_records = [record.to_biopython() for record in filtered_records]
 
@@ -677,6 +771,11 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
     zip_path = base_filename + ".zip"
     if os.path.exists(zip_path):
         os.remove(zip_path)
+=======
+    zipfile = os.path.join(options.output_dir, options.output_basename + ".zip")
+    if os.path.exists(zipfile):
+        os.remove(zipfile)
+>>>>>>> upstream/master
     if options.zip_output:
         logging.debug("Zipping output to '%s'", zip_path)
         zip_output_dir(options.output_dir, zip_path)
@@ -821,6 +920,8 @@ def check_prerequisites(modules: List[AntismashModule], options: ConfigType) -> 
     """
     errors_by_module = {}
     for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
         logging.debug("Checking prerequisites for %s", module.__name__)
         try:
             res = module.check_prereqs(options)
@@ -854,8 +955,8 @@ def list_plugins() -> None:
             print(format_string % (module.NAME, module.SHORT_DESCRIPTION))
         print()
 
-    print("Available plugins")
-    print("  Detection modules")
+    print("Available modules")
+    print("  Detection")
     for stage, modules in _MODULES.detection.items():
         simple_stage = stage.replace("_", " ").capitalize()
         print(f"    {simple_stage}")
@@ -916,7 +1017,28 @@ def run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
 
 
 def _get_all_enabled_modules(modules: list[AntismashModule], options: ConfigType) -> list[AntismashModule]:
-    return [module for module in modules if module.is_enabled(options)]
+    available = [module for module in modules if not options.is_module_excluded(module.NAME)]
+    return [module for module in available if module.is_enabled(options)]
+
+
+def _is_region_detection_possible(options: ConfigType, modules: list[AntismashModule] = None) -> bool:
+    if modules is None:
+        modules = get_detection_modules()
+    enabled = set(m for m in modules if not options.is_module_excluded(m.NAME))
+    available = set(_MODULES.detection[DetectionStage.AREA_FORMATION])
+    return bool(enabled and enabled.intersection(available))
+
+
+def _ensure_region_detection_valid(options: ConfigType, modules_with_results: list[str],
+                                   modules: dict[DetectionStage, list[AntismashModule]],
+                                   ) -> None:
+    for detection_type in [DetectionStage.AREA_FORMATION, DetectionStage.AREA_REFINEMENT]:
+        for module in modules[detection_type]:
+            if options.is_module_excluded(module.NAME) and module.NAME in modules_with_results:
+                raise ValueError(
+                    "Detection results invalidated by exclusion of module with previous results"
+                    f" ({module.NAME}), results cannot be reused"
+                )
 
 
 def process_record_detection(record_and_results: tuple, options: ConfigType) -> tuple:
@@ -2250,12 +2372,14 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
         profiler.enable()
 
     # ensure the provided options are valid
-    if not verify_options(options, options.all_enabled_modules):
+    if not verify_options(options, get_all_modules()):
         return 1
 
-    # check that at least one module will run
-    if not options.all_enabled_modules:
-        raise ValueError("No detection or analysis modules enabled")
+    # check that at least one area formation module will run
+    if not _is_region_detection_possible(options):
+        logging.error("All detection modules disabled")
+        print("All detection modules disabled")
+        return 1
 
     # resolve --workers: default to a memory-friendlier value derived from --cpus.
     # Phase 2 uses this directly; Phase 1 always uses options.cpus regardless.
@@ -2302,6 +2426,31 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
 
     results.records = record_processing.pre_process_sequences(results.records, options,
                                                               cast(AntismashModule, genefinding))
+<<<<<<< HEAD
+=======
+
+    if options.reuse_results and results.results:
+        modules_with_results = list(results.results[0])
+        try:
+            _ensure_region_detection_valid(options, modules_with_results, _MODULES.detection)
+        except ValueError as err:
+            logging.error(str(err))
+            print(str(err))
+            return 1
+
+    for record, module_results in zip(results.records, results.results):
+        # skip if we're not interested in it
+        if record.skip:
+            continue
+        logging.info("Analysing record: %s", record.id)
+        timings = run_detection(record, options, module_results)
+        # and skip analysis if detection didn't find anything
+        if not record.get_regions():
+            continue
+        analysis_timings = analyse_record(record, options, get_analysis_modules(), module_results)
+        timings.update(analysis_timings)
+        results.timings_by_record[record.id] = timings
+>>>>>>> upstream/master
 
     # Create picklable options (removes all_enabled_modules which contains unpicklable module objects)
     from antismash.common.subprocessing import parallel_function
