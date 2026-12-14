@@ -4,14 +4,22 @@
 """ Responsible for creating the single web page results """
 
 import abc as abstract
+<<<<<<< HEAD
 import base64
+=======
+from collections import defaultdict
+>>>>>>> upstream/master
 import dataclasses
 import gzip
 import importlib
 import pkgutil
 import string
 import os
+<<<<<<< HEAD
 from typing import cast, Any, Callable, ClassVar, Dict, IO, List, Tuple, Optional
+=======
+from typing import cast, Any, Callable, ClassVar, Dict, List, Self, Tuple, Optional
+>>>>>>> upstream/master
 
 from antismash.common import json, path
 from antismash.common.html_renderer import (
@@ -27,6 +35,7 @@ from antismash.common.module_results import ModuleResults
 from antismash.common.secmet import Record
 from antismash.config import ConfigType
 from antismash.modules import tfbs_finder as tfbs, tta
+from antismash.outputs import gbk as gbk_output
 from antismash.outputs.html import js
 from antismash.outputs.html.bins import BinsData, build_bins_page_data, build_region_bins_lookup
 from antismash.custom_typing import AntismashModule, VisualisationModule
@@ -39,6 +48,53 @@ TEMPLATE_PATH = path.get_full_path(__file__, "templates")
 _BUTTON_CLASS = "button-like legend-selector"
 _SYMBOL_CLASS = "legend-symbol"
 _STATIC_CLASS = "legend-selector-static"
+
+
+class FilterData:
+    """ Configuration for interactive region filtering """
+    def __init__(self, *, types_present: dict[str, list[str]],
+                 clear_marker: Markup | None = None,
+                 selectors: dict[str, str] | None = None,
+                 ) -> None:
+        if selectors is None:
+            selectors = {
+                "singleFilterRemoveButton": ".clear-marker",
+            }
+        if clear_marker is None:
+            clear_marker = Markup(
+                '<svg class="clear-marker" xmlns="http://www.w3.org/2000/svg" viewBox="2 2 12 12">'
+                '<g stroke="currentColor"><path d="M12 12 4 4M12 4l-8 8" stroke-width="2">'
+                '</path></g></svg>'
+            )
+        self.types_present = types_present
+        self.selectors = selectors
+        self.clear_marker = clear_marker
+
+    @classmethod
+    def from_records(cls, records: list[Record],
+                     *, clear_marker: Markup = None, selectors: dict[str, str] = None,
+                     ) -> Self:
+        """ Build filtering data from records """
+        category_to_products = defaultdict(set)
+        for rec in records:
+            for region in rec.get_regions():
+                for cluster in region.get_unique_protoclusters():
+                    category_to_products[cluster.product_category].add(cluster.product)
+        types_present = {key: sorted(val, key=lambda x: x.lower())
+                         for key, val in category_to_products.items()}
+
+        return cls(
+            types_present=types_present,
+            clear_marker=clear_marker,
+            selectors=selectors,
+        )
+
+    def to_javascript_config(self) -> dict[str, Any]:
+        """ Builds the config subset for the javascript interactions """
+        return {
+            "selectors": self.selectors,
+            "clearMarkerContent": str(self.clear_marker),
+        }
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -139,7 +195,7 @@ class StaticSymbolLegend(SymbolLegend, StaticLegend):
 
 
 LEGENDS = [
-    Legend(css_class="legend-type-biosynthetic", label="core_biosynthetic genes"),
+    Legend(css_class="legend-type-biosynthetic", label="core biosynthetic genes"),
     Legend(css_class="legend-type-biosynthetic-additional", label="additional biosynthetic genes"),
     Legend(css_class="legend-type-transport", label="transport related genes"),
     Legend(css_class="legend-type-regulatory", label="regulatory genes"),
@@ -455,6 +511,7 @@ def _write_all_region_data(record_layers: List[RecordLayer],
 
 
 def write_regions_js(records: List[Dict[str, Any]], output_dir: str,
+<<<<<<< HEAD
                      module_results: dict[str, dict[str, json.JSONCompatible]]) -> None:
     """ Writes a lightweight regions.js index plus compressed regions_data bundles.
 
@@ -466,6 +523,35 @@ def write_regions_js(records: List[Dict[str, Any]], output_dir: str,
     _write_regions_index(lightweight_records, regions_index, output_dir)
 
     _write_compressed_data_file(output_dir, per_region_json, module_results, {})
+=======
+                     module_results: dict[str, dict[str, json.JSONCompatible]],
+                     *,
+                     as_js_config: dict[str, Any] = None,
+                     ) -> None:
+    """ Writes out the cluster and domain JSONs to file for the javascript sections
+        of code.
+
+        Arguments:
+            records: the JSON representation of record data to pass along
+            output_dir: the path to the output directory in which to write the file
+            module_results: the JSON representations of module results,
+                keyed by region identifier, then module name
+            as_js_config: config options to pass through to relevant javascript modules, if any
+    """
+    if as_js_config is None:
+        as_js_config = {}
+
+    with open(os.path.join(output_dir, "regions.js"), "w", encoding="utf-8") as handle:
+        handle.write(f"var recordData = {json.dumps(records)};\n")
+        regions: Dict[str, Any] = {"order": []}
+        for record in records:
+            for region in record['regions']:
+                regions[region['anchor']] = region
+                regions['order'].append(region['anchor'])
+        handle.write(f"var all_regions = {json.dumps(regions)};\n")
+        handle.write(f"var resultsData = {json.dumps(module_results)};\n")
+        handle.write(f"var config = {json.dumps(as_js_config)};\n")
+>>>>>>> upstream/master
 
 
 def generate_html_sections(records: List[RecordLayer], results: Dict[str, Dict[str, ModuleResults]],
@@ -550,12 +636,27 @@ def _build_record_layers(records: List[Record], results: List[Dict[str, ModuleRe
                          ) -> Tuple[List[RecordLayer], List[RecordLayer], Dict[str, Dict[str, ModuleResults]]]:
     """ Constructs RecordLayer objects, split by whether they have regions.
 
+<<<<<<< HEAD
         Returns:
             a tuple of
                 record layers with regions,
                 record layers without regions,
                 results keyed by record id
     """
+=======
+    if legends is None:
+        legends = LEGENDS
+    json_records, js_results = build_json_data(records, results, options, all_modules)
+    filter_data = FilterData.from_records(records)
+    as_js_config = {
+        "filters": filter_data.to_javascript_config(),
+    }
+    write_regions_js(json_records, options.output_dir, js_results, as_js_config=as_js_config)
+
+    template = FileTemplate(os.path.join(TEMPLATE_PATH, "overview.html"))
+
+    options_layer = OptionsLayer(options, all_modules)
+>>>>>>> upstream/master
     record_layers_with_regions = []
     record_layers_without_regions = []
     results_by_record_id: Dict[str, Dict[str, ModuleResults]] = {}
@@ -978,8 +1079,13 @@ def generate_webpage(records: List[Record], results: List[Dict[str, ModuleResult
                               records_without_regions=record_layers_without_regions,
                               skipped_record_count=skipped_record_count,
                               svg_tooltip=svg_tooltip, get_region_css=js.get_region_css,
+<<<<<<< HEAD
                               as_js_url=as_js_url, tta_name=tta.__name__, tfbs_name=tfbs.__name__,
                               lazy_loading=True, legends=legends,
+=======
+                              as_js_url=as_js_url, legends=legends, gbk_output=gbk_output,
+                              filter_data=filter_data,
+>>>>>>> upstream/master
                               )
 
     _write_region_page(options_layer, page_title, as_js_url, options.output_dir)

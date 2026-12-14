@@ -1,4 +1,5 @@
 {% import 'region_table_macros.html' as region_table %}
+{% import 'filter_macros.html' as filters %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -50,6 +51,7 @@
 <body>
   <div id="header">
     {% include 'header.html' %}
+<<<<<<< HEAD
   </div>
 
   <div class="dashboard-nav">
@@ -72,6 +74,35 @@
       <div class="regbutton" style="min-width: inherit;"><a href="#">Overview</a></div>
       <div id="region-button-container" style="display: flex; flex-wrap: wrap"></div>
       <div id="last-regbutton"><div class="arrow-right" id="next-region"></div></div>
+=======
+    <div id="buttons">
+      <div id="buttons-header">
+        <div>Select genomic region:</div>
+        <div id="filters">
+          <div id="product-filter" class="filter-section" style="display: none">
+            <div class="filter-label">Filtering by type:</div>
+          </div>
+          <div id="gene-filter" class="filter-section" style="display: none">
+            <div class="filter-label">Filtering by gene annotation:</div>
+            <div class="filter-alert"><span></span></div>
+          </div>
+        </div>
+      </div>
+      <div id="regionbuttons">
+        <div class="arrow-left" id="prev-region"></div>
+        <div class="regbutton" style="min-width: inherit;"><a href="#">Overview</a></div>
+        <div style="display: flex; flex-wrap: wrap">
+        {% for record in records %}
+          {% for region in record.regions %}
+            {{region_table.region_button(region, "div", get_region_css(region))}}
+              <a href="#{{region.anchor_id}}">{{record.record_index}}.{{region.get_region_number()}}</a>
+            </div>
+          {% endfor %}
+        {% endfor %}
+        </div>
+        <div id="last-regbutton"><div class="arrow-right" id="next-region"></div></div>
+      </div>
+>>>>>>> upstream/master
     </div>
   </div>
 
@@ -88,6 +119,7 @@
    {% else %}
      <h3>{{intro}}<span id="truncated"></span></h3>
    {% endif %}
+
    <div class="overview-layout">
     <div id="record-tables">
      {% if records | length > 50 %}
@@ -823,6 +855,7 @@
     }
 
     $(document).ready(function() {
+<<<<<<< HEAD
         // Apply filter FIRST so all_regions.order is patched and only
         // needed placeholders exist before the lazy loader initialises
         var _bgcFilterSelected = applyBgcFilter();
@@ -944,6 +977,9 @@
         }
         $(window).on("hashchange.paginationVisibility", _togglePaginationVisibility);
         _togglePaginationVisibility();
+=======
+        viewer["start"](all_regions, resultsData, recordData, config);
+>>>>>>> upstream/master
     })
   </script>
 

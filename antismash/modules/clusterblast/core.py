@@ -151,6 +151,7 @@ def get_core_gene_ids(record: secmet.Record) -> Set[str]:  # TODO: consider movi
     return cores
 
 
+<<<<<<< HEAD
 def run_blast(query: str, database: str) -> str:
     """ Runs blastp, comparing the given query with the given database
 
@@ -175,6 +176,8 @@ def run_blast(query: str, database: str) -> str:
     return out_file
 
 
+=======
+>>>>>>> upstream/master
 def run_diamond_on_all_regions(regions: Sequence[secmet.Region], database: str) -> str:
     """ Runs diamond, comparing all features in the given regions to the given database
 
@@ -356,7 +359,7 @@ def load_clusterblast_database(searchtype: str = "clusterblast",
 
         Arguments:
             searchtype: determines which database to use, allowable values:
-                            clusterblast, subclusterblast, knownclusterblast
+                            clusterblast, knownclusterblast
             data_dir: overrides the automated location building from searchtype
                       to use the explicit path provided
         Returns:

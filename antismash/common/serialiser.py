@@ -17,7 +17,7 @@ from Bio.Seq import Seq
 from Bio.SeqFeature import SeqFeature, Reference
 from Bio.SeqRecord import SeqRecord
 
-from antismash.common import json
+from antismash.common import errors, json
 from antismash.common.module_results import ModuleResults
 from antismash.common.secmet import Record
 from antismash.common.secmet.locations import location_from_string
@@ -72,6 +72,7 @@ class AntismashResults:
                 handle = open(handle, "r", encoding="utf-8")
             opened_here = True
         try:
+<<<<<<< HEAD
             try:
                 data = json.loads(handle.read())
             except json.JSONDecodeError:
@@ -96,6 +97,30 @@ class AntismashResults:
         finally:
             if opened_here:
                 handle.close()
+=======
+            data = json.loads(handle.read())
+        except json.JSONDecodeError:
+            raise errors.AntismashInputError(
+                f"Cannot load results to reuse from {handle.name}, "
+                "is it an antiSMASH result JSON file?"
+            )
+        schema = data.get("schema", 1)
+        current = AntismashResults.SCHEMA_VERSION
+        if schema != current and schema not in AntismashResults.COMPATIBLE_SCHEMAS[current]:
+            raise ValueError(
+                f"schema mismatch in previous results: expected {AntismashResults.SCHEMA_VERSION}"
+                f", found {data.get('schema')}"
+            )
+        version = data["version"]
+        input_file = data["input_file"]
+        taxon = data.get("taxon", "bacteria")
+        records = [record_from_json(rec, taxon) for rec in data["records"]]
+        for record, rec_json in zip(records, data["records"]):
+            if "original_id" in rec_json:
+                record.original_id = rec_json["original_id"]
+        results = [rec["modules"] for rec in data["records"]]
+        return AntismashResults(input_file, records, results, version, taxon=taxon)
+>>>>>>> upstream/master
 
     def to_json(self) -> Dict[str, Any]:
         """ Constructs a JSON representation of the instance """

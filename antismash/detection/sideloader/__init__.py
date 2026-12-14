@@ -8,6 +8,7 @@ import argparse
 import os
 from typing import Any, AnyStr, Dict, List, Optional
 
+from antismash.common.errors import RegionRegenerationError
 from antismash.common.module_results import DetectionResults
 from antismash.common.secmet import Record
 from antismash.config import ConfigType
@@ -110,7 +111,7 @@ def check_options(options: ConfigType) -> List[str]:
 def is_enabled(options: ConfigType) -> bool:
     """  Uses the supplied options to determine if the module should be run
     """
-    return any([
+    return not options.is_module_excluded(NAME) and any([
         options.sideload,
         options.sideload_simple,
         options.sideload_cds_markers,
@@ -123,7 +124,10 @@ def regenerate_previous_results(results: Dict[str, Any], record: Record,
     if not results:
         return None
 
-    return SideloadedResults.from_json(results, record)
+    regenerated = SideloadedResults.from_json(results, record)
+    if regenerated is None:
+        raise RegionRegenerationError("Sideloaded results invalid")
+    return regenerated
 
 
 def run_on_record(record: Record, previous_results: Optional[SideloadedResults],
