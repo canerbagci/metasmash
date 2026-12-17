@@ -53,8 +53,11 @@ from antismash.outputs.html.generator import REGIONS_DATA_DIR
 from antismash.support import genefinding
 from antismash.custom_typing import AntismashModule
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 UPSTREAM_VERSION = "8.0.4"  # antiSMASH version this fork is synced with; bumped by sync-upstream.yml
+UPSTREAM_COMMIT = "cf140019"  # last upstream antiSMASH commit merged in; bumped by sync-upstream.yml
+# shown in the HTML header and GenBank comments as "based on ..."
+UPSTREAM_DESCRIPTION = f"antiSMASH {UPSTREAM_VERSION}, upstream up to {UPSTREAM_COMMIT}"
 
 
 class _Modules:

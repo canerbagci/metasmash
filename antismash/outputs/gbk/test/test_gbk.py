@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock
 
 from antismash.common.secmet.test.helpers import DummyRecord
-from antismash.main import UPSTREAM_VERSION
+from antismash.main import UPSTREAM_DESCRIPTION
 from antismash.config import build_config, destroy_config, update_config
 from antismash.outputs import gbk
 from antismash.outputs.gbk import (
@@ -38,7 +38,7 @@ class TestAnnotations(unittest.TestCase):
     def test_unbounded(self):
         add_antismash_comments([(self.rec, self.bio)], self.options)
         comment = self.bio.annotations["structured_comment"]["antiSMASH-Data"]
-        assert comment["Version"] == f"{self.options.version} (based on antiSMASH {UPSTREAM_VERSION})"
+        assert comment["Version"] == f"{self.options.version} (based on {UPSTREAM_DESCRIPTION})"
         assert "Original ID" not in comment
         assert "Starting at" not in comment
         assert "Ending at" not in comment

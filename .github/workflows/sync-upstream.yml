@@ -95,7 +95,7 @@ jobs:
             echo "result=conflict" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Bump UPSTREAM_VERSION to match upstream
+      - name: Bump UPSTREAM_VERSION and UPSTREAM_COMMIT to match upstream
         if: steps.check.outputs.behind != '0' && steps.guard.outputs.skip != 'true'
         run: |
           # Upstream tags follow N-N-N (e.g. "8-0-4") and live on stable branches,
@@ -104,18 +104,20 @@ jobs:
           latest_tag=$(git tag --sort=-version:refname \
             | grep -E '^[0-9]+-[0-9]+-[0-9]+$' | head -1)
           upstream_version=$(echo "$latest_tag" | sed 's/-/./g')
-          if [ -z "$upstream_version" ]; then
+          if [ -n "$upstream_version" ]; then
+            sed -i "s|^UPSTREAM_VERSION = .*|UPSTREAM_VERSION = \"$upstream_version\"  # antiSMASH version this fork is synced with; bumped by sync-upstream.yml|" antismash/main.py
+          else
             echo "Could not derive upstream version from tags; leaving UPSTREAM_VERSION untouched."
+          fi
+          # the upstream/master commit that was just merged
+          upstream_commit=$(git rev-parse --short=8 upstream/master)
+          sed -i "s|^UPSTREAM_COMMIT = .*|UPSTREAM_COMMIT = \"$upstream_commit\"  # last upstream antiSMASH commit merged in; bumped by sync-upstream.yml|" antismash/main.py
+          if git diff --quiet antismash/main.py; then
+            echo "UPSTREAM_VERSION and UPSTREAM_COMMIT already up to date; nothing to do."
             exit 0
           fi
-          current=$(awk -F\" '/^UPSTREAM_VERSION/ {print $2; exit}' antismash/main.py)
-          if [ "$current" = "$upstream_version" ]; then
-            echo "UPSTREAM_VERSION already $upstream_version; nothing to do."
-            exit 0
-          fi
-          sed -i "s|^UPSTREAM_VERSION = .*|UPSTREAM_VERSION = \"$upstream_version\"  # antiSMASH version this fork is synced with; bumped by sync-upstream.yml|" antismash/main.py
           git add antismash/main.py
-          git commit -m "Bump UPSTREAM_VERSION to $upstream_version"
+          git commit -m "Bump upstream base to ${upstream_version:-unchanged version} ($upstream_commit)"
 
       - name: Push sync branch
         if: steps.check.outputs.behind != '0' && steps.guard.outputs.skip != 'true'

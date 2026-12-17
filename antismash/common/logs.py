@@ -46,7 +46,7 @@ def changed_logging(logfile: str = None, verbose: bool = False, debug: bool = Fa
 
         log_format = '%(levelname)-8s %(asctime)s   [pid %(process)d]  %(message)s'
         date_format = "%d/%m %H:%M:%S"
-        logging.basicConfig(format=log_format, datefmt=date_format, force=True)
+        logging.basicConfig(format=log_format, datefmt=date_format)
         logger.setLevel(log_level)
 
         handler = None

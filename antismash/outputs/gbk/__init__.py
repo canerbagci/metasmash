@@ -38,10 +38,10 @@ def add_antismash_comments(records: list[tuple[Record, SeqRecord]], options: Con
     if not records:
         return
     # pylint: disable=import-outside-toplevel  # antismash.main imports this module
-    from antismash.main import UPSTREAM_VERSION
+    from antismash.main import UPSTREAM_DESCRIPTION
     base_comment = {
         # metaSMASH: same format upstream uses for derivatives (antismash.__main__.main's version_override)
-        "Version": f"{options.version} (based on antiSMASH {UPSTREAM_VERSION})",
+        "Version": f"{options.version} (based on {UPSTREAM_DESCRIPTION})",
         "Run date": str(datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
     }
     # include start/end details if relevant

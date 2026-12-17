@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from helperlibs.wrappers.io import TemporaryDirectory
 
-from antismash.main import get_all_modules
+from antismash.main import get_all_modules, UPSTREAM_DESCRIPTION
 from antismash.common import html_renderer, path
 from antismash.common.layers import OptionsLayer
 from antismash.common.secmet.test.helpers import DummyCDS, DummyProtocluster, DummySubRegion
@@ -49,6 +49,16 @@ class TestOutput(unittest.TestCase):
         with TemporaryDirectory() as temp_dir:
             update_config({"output_dir": temp_dir})
             assert generate_webpage([record], [{}], self.options, get_all_modules())
+
+    def test_header_shows_upstream_base(self):
+        record = DummyRecord(seq="A" * 10)
+        record.add_subregion(DummySubRegion())
+        record.create_regions()
+        record.record_index = 1
+        with TemporaryDirectory() as temp_dir:
+            update_config({"output_dir": temp_dir})
+            content = generate_webpage([record], [{}], self.options, get_all_modules())[0]
+        assert f"(based on {UPSTREAM_DESCRIPTION})" in content
 
     def test_generate_webpage_writes_region_data_bundles(self):
         record = DummyRecord(seq="A" * 200)
