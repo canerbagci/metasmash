@@ -5,13 +5,14 @@
 
 import abc as abstract
 import base64
+from collections import defaultdict
 import dataclasses
 import gzip
 import importlib
 import pkgutil
 import string
 import os
-from typing import cast, Any, Callable, ClassVar, Dict, IO, List, Tuple, Optional
+from typing import cast, Any, Callable, ClassVar, Dict, IO, List, Self, Tuple, Optional
 
 from antismash.common import json, path
 from antismash.common.html_renderer import (
@@ -27,6 +28,7 @@ from antismash.common.module_results import ModuleResults
 from antismash.common.secmet import Record
 from antismash.config import ConfigType
 from antismash.modules import tfbs_finder as tfbs, tta
+from antismash.outputs import gbk as gbk_output
 from antismash.outputs.html import js
 from antismash.outputs.html.bins import BinsData, build_bins_page_data, build_region_bins_lookup
 from antismash.custom_typing import AntismashModule, VisualisationModule
@@ -39,6 +41,53 @@ TEMPLATE_PATH = path.get_full_path(__file__, "templates")
 _BUTTON_CLASS = "button-like legend-selector"
 _SYMBOL_CLASS = "legend-symbol"
 _STATIC_CLASS = "legend-selector-static"
+
+
+class FilterData:
+    """ Configuration for interactive region filtering """
+    def __init__(self, *, types_present: dict[str, list[str]],
+                 clear_marker: Markup | None = None,
+                 selectors: dict[str, str] | None = None,
+                 ) -> None:
+        if selectors is None:
+            selectors = {
+                "singleFilterRemoveButton": ".clear-marker",
+            }
+        if clear_marker is None:
+            clear_marker = Markup(
+                '<svg class="clear-marker" xmlns="http://www.w3.org/2000/svg" viewBox="2 2 12 12">'
+                '<g stroke="currentColor"><path d="M12 12 4 4M12 4l-8 8" stroke-width="2">'
+                '</path></g></svg>'
+            )
+        self.types_present = types_present
+        self.selectors = selectors
+        self.clear_marker = clear_marker
+
+    @classmethod
+    def from_records(cls, records: list[Record],
+                     *, clear_marker: Markup = None, selectors: dict[str, str] = None,
+                     ) -> Self:
+        """ Build filtering data from records """
+        category_to_products = defaultdict(set)
+        for rec in records:
+            for region in rec.get_regions():
+                for cluster in region.get_unique_protoclusters():
+                    category_to_products[cluster.product_category].add(cluster.product)
+        types_present = {key: sorted(val, key=lambda x: x.lower())
+                         for key, val in category_to_products.items()}
+
+        return cls(
+            types_present=types_present,
+            clear_marker=clear_marker,
+            selectors=selectors,
+        )
+
+    def to_javascript_config(self) -> dict[str, Any]:
+        """ Builds the config subset for the javascript interactions """
+        return {
+            "selectors": self.selectors,
+            "clearMarkerContent": str(self.clear_marker),
+        }
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -139,7 +188,7 @@ class StaticSymbolLegend(SymbolLegend, StaticLegend):
 
 
 LEGENDS = [
-    Legend(css_class="legend-type-biosynthetic", label="core_biosynthetic genes"),
+    Legend(css_class="legend-type-biosynthetic", label="core biosynthetic genes"),
     Legend(css_class="legend-type-biosynthetic-additional", label="additional biosynthetic genes"),
     Legend(css_class="legend-type-transport", label="transport related genes"),
     Legend(css_class="legend-type-regulatory", label="regulatory genes"),
@@ -378,7 +427,8 @@ def _write_region_page(options_layer: OptionsLayer, page_title: str, as_js_url: 
                        output_dir: str) -> None:
     """ Writes region.html, the lightweight single-region page the dashboard links to. """
     template = FileTemplate(os.path.join(TEMPLATE_PATH, "region_page.html"))
-    content = template.render(options=options_layer, page_title=page_title, as_js_url=as_js_url)
+    content = template.render(options=options_layer, page_title=page_title, as_js_url=as_js_url,
+                              gbk_output=gbk_output)
     with open(os.path.join(output_dir, "region.html"), "w", encoding="utf-8") as handle:
         handle.write(_strip_leading_whitespace(content))
 
@@ -387,7 +437,6 @@ def _script_json(data: Any) -> Any:
     """ Serialises data as JSON that is safe to embed inside an inline <script> block,
         escaping "<" so that user-supplied strings (e.g. bin names) can't close the tag.
     """
-    from markupsafe import Markup
     return Markup(json.dumps(data).replace("<", "\\u003c"))
 
 
@@ -402,7 +451,7 @@ def _write_bins_page(options_layer: OptionsLayer, page_title: str, bgc_table: Li
     bins_data = build_bins_page_data(bgc_table, bins)
     template = FileTemplate(os.path.join(TEMPLATE_PATH, "bins.html"))
     content = template.render(options=options_layer, page_title=page_title, data=bins_data,
-                              bins_json=_script_json(bins_data))
+                              bins_json=_script_json(bins_data), gbk_output=gbk_output)
     with open(os.path.join(output_dir, "bins.html"), "w", encoding="utf-8") as handle:
         handle.write(_strip_leading_whitespace(content))
 
@@ -432,6 +481,7 @@ def _render_all_region_html(record_layers: List[RecordLayer],
                 sections=html_sections,
                 svg_tooltip=svg_tooltip,
                 legends=LEGENDS,
+                gbk_output=gbk_output,
             )
             region_html[anchor] = content
 
@@ -741,6 +791,7 @@ def render_region_files_for_record(record: Record, record_results: Dict[str, Mod
             sections=html_sections,
             svg_tooltip=svg_tooltip,
             legends=LEGENDS,
+            gbk_output=gbk_output,
         )
         # encode here (in the worker) so the parent only does the cheap append
         region_payloads.append((anchor, encode_region_payload(json_region, js_results.get(anchor, {}), content)))
@@ -778,6 +829,7 @@ def generate_streaming_dashboard(record_summaries: List[StreamingRecordSummary],
         has_taxonomy=has_taxonomy,
         has_bins=data["has_bins"],
         has_bin_quality=data["has_bin_quality"],
+        gbk_output=gbk_output,
     )
     return content, data
 
@@ -833,6 +885,7 @@ def finalize_streaming_html_output(lightweight_records: List[Dict[str, Any]],
         svg_tooltip=svg_tooltip, get_region_css=js.get_region_css,
         as_js_url=as_js_url, tta_name=tta.__name__, tfbs_name=tfbs.__name__, legends=LEGENDS,
         lazy_loading=True,
+        gbk_output=gbk_output,
     )
     regions_content = _strip_leading_whitespace(regions_content)
     with open(os.path.join(options.output_dir, "regions.html"), "w", encoding="utf-8") as fh:
@@ -915,6 +968,7 @@ def finalize_html_output(lightweight_records: List[Dict[str, Any]],
         svg_tooltip=svg_tooltip, get_region_css=js.get_region_css,
         as_js_url=as_js_url, tta_name=tta.__name__, tfbs_name=tfbs.__name__, legends=LEGENDS,
         lazy_loading=True,
+        gbk_output=gbk_output,
     )
     regions_content = _strip_leading_whitespace(regions_content)
     with open(os.path.join(options.output_dir, "regions.html"), "w", encoding="utf-8") as fh:
@@ -979,7 +1033,7 @@ def generate_webpage(records: List[Record], results: List[Dict[str, ModuleResult
                               skipped_record_count=skipped_record_count,
                               svg_tooltip=svg_tooltip, get_region_css=js.get_region_css,
                               as_js_url=as_js_url, tta_name=tta.__name__, tfbs_name=tfbs.__name__,
-                              lazy_loading=True, legends=legends,
+                              lazy_loading=True, legends=legends, gbk_output=gbk_output,
                               )
 
     _write_region_page(options_layer, page_title, as_js_url, options.output_dir)
@@ -1023,6 +1077,7 @@ def generate_dashboard(record_layers_with_regions: List[RecordLayer],
         has_taxonomy=has_taxonomy,
         has_bins=data["has_bins"],
         has_bin_quality=data["has_bin_quality"],
+        gbk_output=gbk_output,
     )
     return content, data
 

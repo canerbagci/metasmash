@@ -69,9 +69,21 @@ MITE = {
     "metadata": "4a83153df89ae754533ad7701c7407fc5d4b50fd09fae3654e52cc14e43aa202",
 }
 
+NRPS_SVM_URL = "https://dl.secondarymetabolites.org/releases/nrps_svm/3.0/models.tar.xz"
+NRPS_SVM_ARCHIVE_CHECKSUM = "cb40e0c7e33545183a656d872e3d436225d02a61e6126c507006d9ca819da953"
+NRPS_SVM_CHECKSUMS_COLLECTION = "c281f0fb0425bef874dbfdac3f6392286f24f646eaf84ce65fa16be7ca1f80b6"
+
 RESFAM_URL = "https://dl.secondarymetabolites.org/releases/resfams/Resfams.hmm.gz"
 RESFAM_ARCHIVE_CHECKSUM = "ae1e4be5a4a4ef5f669d36daddb94020df0ec41c448a21c642bdeca43abed342"
 RESFAM_CHECKSUM = "780a0afdaa8c7a85d1b31367da66363c5b86ab8bc4a7288a8598f137cf55fbc0"
+
+SMCOGS = {
+    "version": "2.0",
+    "base_url": "https://dl.secondarymetabolites.org/releases/smcogs/",
+    "archive_name": "smcogs.tar.xz",
+    "archive_checksum": "f1f16a35c6ec25cacce671f29bf6c81c6dffcaebfc5a4348aaba6fa6621543cb",
+    "hmm_checksum": "4e93ffc9e82e01dc8669051afd59e127b9311e3dda836e14c76c105d6aa78c55",
+}
 
 TIGRFAM_URL = "https://dl.secondarymetabolites.org/releases/tigrfam/TIGRFam.hmm.gz"
 TIGRFAM_ARCHIVE_CHECKSUM = "0747a5efa85d594cd598e67a04611328ab865e6a9401eb143fce6e93edf22bd0"
@@ -81,9 +93,16 @@ STACHELHAUS_URL = "https://dl.secondarymetabolites.org/releases/stachelhaus/1.1/
 STACHELHAUS_ARCHIVE_CHECKSUM = "90ea6d56503be456f1919769821fec884aff95e7a7290b32a5d8761d3ecd9f98"
 STACHELHAUS_CHECKSUM = "eda79ad1e2c12791e70cb819721c109697295ecab5e8ba253ae658e1afb58cc5"
 
-NRPS_SVM_URL = "https://dl.secondarymetabolites.org/releases/nrps_svm/2.0/models.tar.xz"
-NRPS_SVM_ARCHIVE_CHECKSUM = "501bea0cb5048405c6bbf3e6cb05975e927117c4a080f02f452f86c0eb08c132"
-NRPS_SVM_CHECKSUMS_COLLECTION = "9e53bfd3ab4076d52fcb651831561a2bb8325eff0a7a074f8287fe0ba4e78f54"
+SUBCLUSTERS = {
+    "base_url": "https://dl.secondarymetabolites.org/releases/subclusters/",
+    "archive_name": "subclusters.tar.xz",
+    "archive_checksum": "e08d1f2fb7563a39e47aa059f0a7828f161a58a7e26bac2d5b911e2eb650613c",
+    "rules_name": "rules.txt",
+    "rules_checksum": "2e1ccd36dcf618c3a42fb9f19919f93165d21027e667e26dfb46cb3aa9a8f378",
+    "compounds_name": "compounds.json",
+    "compounds_checksum": "df6d6e9f01136f67dc5760fae1ae2cfb5f3f3ebb590adbb6b8b6b531908857cf",
+    "version": "1.0",
+}
 
 TRANSATOR_URL = "https://dl.secondarymetabolites.org/releases/transATor/transATor_2023.02.23.tar.xz"
 TRANSATOR_ARCHIVE_CHECKSUM = "1e6cc5ab5aa0c70e26da47097520a49be754967f330c2857895b211e7601751c"
@@ -404,6 +423,27 @@ def download_knownclusterblast(db_dir: str) -> None:
     delete_file(filename + ".xz")
 
 
+def download_smcogs(db_dir: str) -> None:
+    """Download the SMCoG profile and alignments"""
+    smcogs_dir = os.path.join(db_dir, "smcogs", SMCOGS["version"])
+    hmm = os.path.join(smcogs_dir, "smcogs.hmm")
+    if present_and_checksum_matches(hmm, SMCOGS["hmm_checksum"]):
+        print("SMCoGs profiles present and checked")
+        return
+
+    print(f"Downloading SMCoGs {SMCOGS['version']} data.")
+    archive = SMCOGS["archive_name"]
+    archive_target = os.path.join(smcogs_dir, archive)
+    url = "/".join([SMCOGS["base_url"], SMCOGS["version"], archive])
+    check_diskspace(url)
+    download_if_not_present(url, archive_target, SMCOGS["archive_checksum"])
+    filename = unzip_file(archive_target, lzma, lzma.LZMAError)
+    untar_file(filename)
+    delete_file(filename)
+    delete_file(archive_target)
+    assert present_and_checksum_matches(hmm, SMCOGS["hmm_checksum"])
+
+
 def download_stachelhaus(db_dir: str) -> None:
     """Download the Stachelhaus signatures file."""
     version, name_part = STACHELHAUS_URL.split("/")[-2:]
@@ -420,6 +460,30 @@ def download_stachelhaus(db_dir: str) -> None:
     download_if_not_present(STACHELHAUS_URL, archive_filename, STACHELHAUS_ARCHIVE_CHECKSUM)
     filename = unzip_file(archive_filename, lzma, lzma.LZMAError)
     delete_file(filename + ".xz")
+
+
+def download_subclusters(db_dir: str, config: dict[str, str] = SUBCLUSTERS) -> None:
+    """ Download subcluster data """
+    db_dir = os.path.join(db_dir, "subclusters", config["version"])
+    rules = os.path.join(db_dir, config["rules_name"])
+    compounds = os.path.join(db_dir, config["compounds_name"])
+    if present_and_checksum_matches(rules, config["rules_checksum"]) \
+            and present_and_checksum_matches(compounds, config["compounds_checksum"]):
+        print("Subclusters data present and checked")
+        return
+
+    print(f"Downloading subclusters {config['version']} data.")
+    archive = config["archive_name"]
+    archive_target = os.path.join(db_dir, archive)
+    url = "/".join([config["base_url"], config["version"], archive])
+    check_diskspace(url)
+    download_if_not_present(url, archive_target, config["archive_checksum"])
+    filename = unzip_file(archive_target, lzma, lzma.LZMAError)
+    untar_file(filename)
+    delete_file(filename)
+    delete_file(archive_target)
+    assert os.path.exists(rules)
+    assert os.path.exists(compounds)
 
 
 def download_nprs_svm(db_dir: str) -> bool:
@@ -512,6 +576,7 @@ def download(args: argparse.Namespace) -> bool:
 
     download_mite(args.database_dir)
     download_resfam(args.database_dir)
+    download_smcogs(args.database_dir)
 
     download_tigrfam(args.database_dir)
 
@@ -524,6 +589,7 @@ def download(args: argparse.Namespace) -> bool:
         download_comparippson_db(args.database_dir, name, **details)
 
     download_stachelhaus(args.database_dir)
+    download_subclusters(args.database_dir, SUBCLUSTERS)
     if not download_nprs_svm(args.database_dir):
         return False
     download_transator(args.database_dir)

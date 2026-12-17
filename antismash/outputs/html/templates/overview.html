@@ -1,4 +1,5 @@
 {% import 'region_table_macros.html' as region_table %}
+{% import 'filter_macros.html' as filters %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -88,6 +89,7 @@
    {% else %}
      <h3>{{intro}}<span id="truncated"></span></h3>
    {% endif %}
+
    <div class="overview-layout">
     <div id="record-tables">
      {% if records | length > 50 %}
@@ -868,7 +870,7 @@
             // Medium (31–50): no preload, on-demand only
         }
 {% else %}
-        viewer["start"](all_regions, resultsData, recordData);
+        viewer["start"](all_regions, resultsData, recordData, {});
 {% endif %}
 
         // Collapsible region buttons

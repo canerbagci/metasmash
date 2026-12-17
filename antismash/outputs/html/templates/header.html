@@ -13,13 +13,18 @@
     </div>
     <div class="custom-description">{{options.html_description}}</div>
     <div class="ancillary-links">
+      {# metaSMASH: region filtering is only offered where filter data is supplied (not yet on the lazy-loaded pages) #}
+      {% if filter_data is defined %}
+      <div class="ancillary-link filter-menu" id="filter-toggle"><a href="#"><img src="images/filter.svg" alt="filters"> &nbsp; Filter regions</a></div>
+      {% endif %}
       <div class="ancillary-link dropdown-menu" id="download-dropdown"><a href="#" id="download-dropdown-link"><img src="images/download.svg" alt="download"> &nbsp; Download</a>
         <ul class="dropdown-options">
         {% if options.zip_output %}
         <li><a href="{{options.output_basename}}.zip">Download all results</a></li>
         {% endif %}
-        {% if options.summary_gbk %}
-          <li><a href="{{options.output_basename}}.gbk">Download GenBank summary file</a></li>
+        {% set summary_gbk = gbk_output.get_summary_file_path(options) %}
+        {% if summary_gbk %}
+          <li><a href="{{ summary_gbk.split('/')[-1] }}">Download GenBank summary file</a></li>
         {% endif %}
           <li><a href="{{options.output_basename}}.json">Download JSON results file</a></li>
         {% if options.logfile and options.download_logfile() != None %}
@@ -32,3 +37,6 @@
       <div class="ancillary-link"><a href="{{options.base_url}}#!/contact"><img src="images/contact.svg" alt="contact"> &nbsp; Contact</a></div>
     </div>
   </nav>
+  {% if filter_data is defined %}
+  {{ filters.product_filter(filter_data) }}
+  {% endif %}

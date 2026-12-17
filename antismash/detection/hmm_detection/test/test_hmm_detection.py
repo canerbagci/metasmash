@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from Bio.Seq import Seq
 
-from antismash.common import json, path
+from antismash.common import errors, json, path
 from antismash.common.hmm_rule_parser import rule_parser, cluster_prediction as hmm_detection  # TODO: redo tests
 from antismash.common.hmm_rule_parser.test.helpers import check_hmm_signatures, create_ruleset
 from antismash.common.secmet import Record
@@ -114,7 +114,7 @@ class HmmDetectionTest(unittest.TestCase):
         # should be no failing prerequisites
         assert core.check_prereqs(self.config) == []
         # always runs
-        assert core.is_enabled(None)
+        assert core.is_enabled(self.config)
 
     def test_apply_cluster_rules(self):
         detected_types, cluster_type_hits = hmm_detection.apply_cluster_rules(self.record, self.results_by_id,
@@ -257,9 +257,10 @@ class HmmDetectionTest(unittest.TestCase):
 
     def test_filter_near_equality(self):
         equivalence_groups = [{"first", "second", "third"}]
+        epsilon = hmm_detection.EQUIVALENCE_EPSILON
 
         first = FakeHSPHit("first", "A", 50, 90, 0.5, None)
-        second = FakeHSPHit("second", "A", 50, 90, 12.0 + 1e-10, None)
+        second = FakeHSPHit("second", "A", 50, 90, 12.0 + (epsilon / 10), None)
         third = FakeHSPHit("third", "A", 50, 90, 12.0, None)
 
         # when the highest is significantly higher, the result will be only that hit
@@ -801,12 +802,14 @@ class TestMultipliers(unittest.TestCase):
             "--taxon", "fungi",
             "--hmmdetection-fungal-cutoff-multiplier", "2.0",
         ], modules=[core])
-        with self.assertRaisesRegex(RuntimeError, "cutoff multiplier .* incompatible"):
+        with self.assertRaisesRegex(errors.ResultsUnusableError,
+                                    "cutoff multiplier changed"):
             core.regenerate_previous_results(as_json, self.record, options)
 
         options = build_config([
             "--taxon", "fungi",
             "--hmmdetection-fungal-neighbourhood-multiplier", "0.5",
         ], modules=[core])
-        with self.assertRaisesRegex(RuntimeError, "neighbourhood multiplier .* incompatible"):
+        with self.assertRaisesRegex(errors.ResultsUnusableError,
+                                    "neighbourhood multiplier changed"):
             core.regenerate_previous_results(as_json, self.record, options)

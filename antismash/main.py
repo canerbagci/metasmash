@@ -29,7 +29,6 @@ from typing import cast, Any, Dict, Iterable, Iterator, List, Optional, TextIO, 
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
-from helperlibs.bio import seqio as hl_seqio
 
 from antismash.config import (
     ConfigType,
@@ -49,7 +48,7 @@ from antismash.common.path import get_full_path
 from antismash.common.secmet import Record
 from antismash.common import subprocessing
 from antismash.detection import DetectionStage
-from antismash.outputs import html
+from antismash.outputs import gbk as gbk_output, html
 from antismash.outputs.html.generator import REGIONS_DATA_DIR
 from antismash.support import genefinding
 from antismash.custom_typing import AntismashModule
@@ -283,7 +282,31 @@ def verify_options(options: ConfigType, modules: List[AntismashModule]) -> bool:
         errors_found.append("--streaming-phase1-batch-size must be >= 0")
     if configured_phase2_window < 0:
         errors_found.append("--streaming-phase2-window-size must be >= 0")
+    excluded_modules = set(options.excluded_modules)
+    included_modules = set(options.included_modules)
+    module_names = {module.NAME for module in modules}
+
+    # modules mentioned in restrictions must exist
+    if excluded_modules - module_names:
+        errors_found.append("Excluded module(s) not found: "
+                            + ", ".join(excluded_modules - module_names))
+    if included_modules - module_names:
+        errors_found.append("Enabled module(s) not found: "
+                            + ", ".join(included_modules - module_names))
+    # ensure there's no conflicts with args limiting which modules run
+    if included_modules:  # if there's no whitelist, there can't be a conflict
+        overlap = set(included_modules).intersection(excluded_modules)
+        if overlap:
+            pretty = ", ".join(sorted(overlap))
+            errors_found.append(
+                f"Module(s) in both explicitly excluded and explicitly included arguments: {pretty}"
+            )
+        if all(options.is_module_excluded(module.NAME) for module in modules):
+            errors_found.append("Module restriction options blocked all modules")
+
     for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
         try:
             logging.debug("Checking options for %s", module.__name__)
             errors_found.extend(module.check_options(options))
@@ -317,6 +340,8 @@ def run_detection(record: Record, options: ConfigType,
     try:
         # run full genome detections
         for module in _MODULES.detection[DetectionStage.FULL_GENOME]:
+            if options.is_module_excluded(module.NAME):
+                continue
             run_module(record, module, options, module_results, timings)
             results = module_results.get(module.__name__)
             if results:
@@ -329,7 +354,17 @@ def run_detection(record: Record, options: ConfigType,
         modules = list(_MODULES.detection[DetectionStage.AREA_FORMATION])
         modules.extend(_MODULES.detection[DetectionStage.AREA_REFINEMENT])
         for module in modules:
-            run_module(record, module, options, module_results, timings)
+            if options.is_module_excluded(module.NAME):
+                # if existing results would be dropped, that would potentially
+                # invalidate all later module's results
+                if module.__name__ in module_results:
+                    raise errors.RegionRegenerationError(
+                        f"{module.NAME} has been excluded and has existing results"
+                    )
+                continue
+            run_module(record, module, options, module_results, timings,
+                       # similar to exclusion, failure to regenerate cannot be ignored
+                       on_results_loss=errors.RegionRegenerationError)
             results = module_results.get(module.__name__)
             if results:
                 assert isinstance(results, DetectionResults), f"{module.__name__}, {type(results)}"
@@ -353,6 +388,8 @@ def run_detection(record: Record, options: ConfigType,
 
         # finally, run any detection limited to genes in clusters
         for module in _MODULES.detection[DetectionStage.PER_AREA]:
+            if options.is_module_excluded(module.NAME):
+                continue
             run_module(record, module, options, module_results, timings)
             results = module_results.get(module.__name__)
             if results:
@@ -368,7 +405,9 @@ def run_detection(record: Record, options: ConfigType,
 
 def run_module(record: Record, module: AntismashModule, options: ConfigType,
                module_results: Dict[str, Union[ModuleResults, Dict[str, Any]]],
-               timings: Dict[str, float]
+               timings: Dict[str, float],
+               *,
+               on_results_loss: type[Exception] | None = None,
                ) -> None:
     """ Run a module on a record
 
@@ -381,6 +420,7 @@ def run_module(record: Record, module: AntismashModule, options: ConfigType,
                             updated if the module runs
             timings: a dictionary mapping module name to time taken for that
                      module, will be updated with the module timing
+            on_results_loss: an exception type to raise if results cannot be regenerated
 
         Returns:
             None
@@ -390,9 +430,13 @@ def run_module(record: Record, module: AntismashModule, options: ConfigType,
     if previous_results is not None:
         assert isinstance(previous_results, dict)
         logging.debug("Regenerating results for %s", module.__name__)
-        results = module.regenerate_previous_results(previous_results, record, options)
+        if not options.is_module_excluded(module.NAME):
+            results = module.regenerate_previous_results(previous_results, record, options)
         if results:
             module_results[module.__name__] = results
+        elif on_results_loss is not None:
+            raise on_results_loss(f"{module.NAME} results could not be regenerated")
+
     # Check if all_enabled_modules exists in options (it won't in picklable options for workers)
     if hasattr(options, 'all_enabled_modules') and module not in options.all_enabled_modules:
         return
@@ -438,6 +482,8 @@ def analyse_record(record: Record, options: ConfigType, modules: List[AntismashM
     try:
         # try to run the given modules over the record
         for module in modules:
+            if options.is_module_excluded(module.NAME):
+                continue
             run_module(record, module, options, previous_result, timings)
         return timings
     except Exception as e:
@@ -526,51 +572,6 @@ def write_profiling_results(profiler: cProfile.Profile, target: str) -> None:
         print(stream.getvalue())
 
 
-def add_antismash_comments(records: List[Tuple[Record, SeqRecord]], options: ConfigType) -> None:
-    """ Add antismash meta-annotation to records for genbank output
-
-        Arguments:
-            records: a list of Record, SeqRecord pairs
-            options: antismash options
-
-        Returns:
-            None
-
-    """
-    if not records:
-        return
-    base_comment = {
-        # same format upstream uses for derivatives (antismash.__main__.main's version_override)
-        "Version": f"{options.version} (based on antiSMASH {UPSTREAM_VERSION})",
-        "Run date": str(datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
-    }
-    # include start/end details if relevant
-    if options.start != -1 or options.end != -1:
-        start = 1 if options.start == -1 else options.start
-        # start/end is only valid for single records, as per record_processing
-        if len(records) != 1:
-            raise ValueError(
-                "--start/--end options are only valid with a single input record, "
-                f"but {len(records)} records were found"
-            )
-        end = len(records[0][0].seq) if options.end == -1 else options.end
-        base_comment.update({
-            "NOTE": "This is an extract from the original record!",
-            "Starting at": str(start),
-            "Ending at": str(end),
-        })
-
-    for record, bio_record in records:
-        comment = dict(base_comment)
-        if record.original_id:
-            comment["Original ID"] = record.original_id
-
-        if "structured_comment" not in bio_record.annotations:
-            bio_record.annotations["structured_comment"] = {}
-
-        bio_record.annotations["structured_comment"][f"{options.branding}-Data"] = comment
-
-
 def _filter_records_for_output(
         records: List,
         results: List[Dict[str, Any]],
@@ -637,6 +638,8 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
         _filter_records_for_output(results.records, module_results_per_record, options)
 
     for module in get_output_modules():
+        if options.is_module_excluded(module.NAME):
+            continue
         if not module.is_enabled(options):
             continue
         logging.debug(" Writing relevant output files for %s ", module.__name__)
@@ -653,28 +656,7 @@ def write_outputs(results: serialiser.AntismashResults, options: ConfigType) -> 
         for val in results.timings_by_record.values():
             val[module.__name__] = duration
 
-    # convert records to biopython (only filtered records for output)
-    bio_records = [record.to_biopython() for record in filtered_records]
-
-    # add antismash meta-annotation to records
-    add_antismash_comments(list(zip(filtered_records, bio_records)), options)
-
-    if options.region_gbks:
-        logging.debug("Writing cluster-specific genbank files")
-        for record, bio_record in zip(filtered_records, bio_records):
-            for region in record.get_regions():
-                region.write_to_genbank(directory=options.output_dir, record=bio_record)
-
-    # write records to an aggregate output
-    base_filename = canonical_base_filename(results.input_file, options.output_dir, options)
-    if options.summary_gbk:
-        combined_filename = base_filename + ".gbk"
-        if options.compress_summary:
-            combined_filename += ".gz"
-        logging.debug("Writing final genbank file to '%s'", combined_filename)
-        hl_seqio.write(bio_records, combined_filename)
-
-    zip_path = base_filename + ".zip"
+    zip_path = os.path.join(options.output_dir, options.output_basename + ".zip")
     if os.path.exists(zip_path):
         os.remove(zip_path)
     if options.zip_output:
@@ -821,6 +803,8 @@ def check_prerequisites(modules: List[AntismashModule], options: ConfigType) -> 
     """
     errors_by_module = {}
     for module in modules:
+        if options.is_module_excluded(module.NAME):
+            continue
         logging.debug("Checking prerequisites for %s", module.__name__)
         try:
             res = module.check_prereqs(options)
@@ -854,8 +838,8 @@ def list_plugins() -> None:
             print(format_string % (module.NAME, module.SHORT_DESCRIPTION))
         print()
 
-    print("Available plugins")
-    print("  Detection modules")
+    print("Available modules")
+    print("  Detection")
     for stage, modules in _MODULES.detection.items():
         simple_stage = stage.replace("_", " ").capitalize()
         print(f"    {simple_stage}")
@@ -916,7 +900,28 @@ def run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
 
 
 def _get_all_enabled_modules(modules: list[AntismashModule], options: ConfigType) -> list[AntismashModule]:
-    return [module for module in modules if module.is_enabled(options)]
+    available = [module for module in modules if not options.is_module_excluded(module.NAME)]
+    return [module for module in available if module.is_enabled(options)]
+
+
+def _is_region_detection_possible(options: ConfigType, modules: list[AntismashModule] = None) -> bool:
+    if modules is None:
+        modules = get_detection_modules()
+    enabled = set(m for m in modules if not options.is_module_excluded(m.NAME))
+    available = set(_MODULES.detection[DetectionStage.AREA_FORMATION])
+    return bool(enabled and enabled.intersection(available))
+
+
+def _ensure_region_detection_valid(options: ConfigType, modules_with_results: list[str],
+                                   modules: dict[DetectionStage, list[AntismashModule]],
+                                   ) -> None:
+    for detection_type in [DetectionStage.AREA_FORMATION, DetectionStage.AREA_REFINEMENT]:
+        for module in modules[detection_type]:
+            if options.is_module_excluded(module.NAME) and module.NAME in modules_with_results:
+                raise errors.RegionRegenerationError(
+                    "Detection results invalidated by exclusion of module with previous results"
+                    f" ({module.NAME})"
+                )
 
 
 def process_record_detection(record_and_results: tuple, options: ConfigType) -> tuple:
@@ -964,7 +969,7 @@ def process_record_analysis(record_and_results: tuple, options: ConfigType,
             a tuple of (record, module_results, timings, light_record, record_summary,
             region_payloads, gbk_text); light_record/record_summary are None and region_payloads
             empty when html is disabled or there are no regions; gbk_text is the pre-serialised
-            GenBank summary record (None when --no-summary-gbk or no regions)
+            GenBank summary record (None when --no-gbk-summary or no regions)
     """
     record, module_results = record_and_results
 
@@ -1004,13 +1009,18 @@ def process_record_analysis(record_and_results: tuple, options: ConfigType,
         # to the shared summary handle. Runs after html rendering so to_biopython() sees the same
         # post-render record state the parent's old to_biopython() did -> byte-identical output.
         gbk_text = None
-        if options.region_gbks or options.summary_gbk:
+        write_region_gbks = gbk_output.is_enabled(options) and options.gbk_regions
+        write_summary_gbk = gbk_output.is_enabled(options) and options.gbk_summary
+        if write_region_gbks or write_summary_gbk:
             bio_record = record.to_biopython()
-            add_antismash_comments([(record, bio_record)], options)
-            if options.region_gbks:
+            gbk_output.add_antismash_comments([(record, bio_record)], options)
+            if write_region_gbks:
                 for region in record.get_regions():
-                    region.write_to_genbank(directory=options.output_dir, record=bio_record)
-            if options.summary_gbk:
+                    region.write_to_genbank(
+                        filename=gbk_output.get_region_file_path(record, region, options),
+                        directory=options.output_dir, record=bio_record,
+                    )
+            if write_summary_gbk:
                 gbk_buffer = StringIO()
                 SeqIO.write([bio_record], gbk_buffer, "genbank")
                 gbk_text = gbk_buffer.getvalue()
@@ -1473,7 +1483,7 @@ def _preload_analysis_caches(options: ConfigType) -> None:
             options: antismash config
     """
     if hasattr(options, 'cb_general') and (
-            options.cb_general or options.cb_subclusters or options.cb_knownclusters):
+            options.cb_general or options.cb_knownclusters):
         logging.info("Pre-loading clusterblast databases for fork CoW sharing")
         from antismash.modules.clusterblast.core import preload_clusterblast_databases
         preload_clusterblast_databases(options)
@@ -2076,16 +2086,15 @@ def _run_antismash_streaming(sequence_file: str, options: ConfigType,
                     if html_enabled and data_writer is None:
                         data_writer = StreamingRegionDataWriter(options.output_dir)
 
-                    if options.summary_gbk and gbk_handle is None:
-                        combined_filename = canonical_base_filename(
-                            input_basename, options.output_dir, options
-                        ) + ".gbk"
-                        if options.compress_summary:
-                            combined_filename += ".gz"
+                    if gbk_output.is_enabled(options) and options.gbk_summary and gbk_handle is None:
+                        # ensures options.output_basename is set before the gbk module builds the path
+                        canonical_base_filename(input_basename, options.output_dir, options)
+                        combined_filename = gbk_output.get_summary_file_path(options)
+                        assert combined_filename
                         logging.debug("Writing final genbank file to '%s'", combined_filename)
-                        gbk_handle = _open_text_output(combined_filename, options.compress_summary)
+                        gbk_handle = _open_text_output(combined_filename, options.gbk_compress_summary)
 
-                    if options.region_gbks and window_index == 1:
+                    if gbk_output.is_enabled(options) and options.gbk_regions and window_index == 1:
                         logging.debug("Writing cluster-specific genbank files")
 
                     phase2_seen, regions_count, failed_count, trace_snapshot = _run_phase2_window(
@@ -2250,12 +2259,14 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
         profiler.enable()
 
     # ensure the provided options are valid
-    if not verify_options(options, options.all_enabled_modules):
+    if not verify_options(options, get_all_modules()):
         return 1
 
-    # check that at least one module will run
-    if not options.all_enabled_modules:
-        raise ValueError("No detection or analysis modules enabled")
+    # check that at least one area formation module will run
+    if not _is_region_detection_possible(options):
+        logging.error("All detection modules disabled")
+        print("All detection modules disabled")
+        return 1
 
     # resolve --workers: default to a memory-friendlier value derived from --cpus.
     # Phase 2 uses this directly; Phase 1 always uses options.cpus regardless.
@@ -2302,6 +2313,15 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
 
     results.records = record_processing.pre_process_sequences(results.records, options,
                                                               cast(AntismashModule, genefinding))
+
+    if options.reuse_results and results.results:
+        modules_with_results = list(results.results[0])
+        try:
+            _ensure_region_detection_valid(options, modules_with_results, _MODULES.detection)
+        except ValueError as err:
+            logging.error(str(err))
+            print(str(err))
+            return 1
 
     # Create picklable options (removes all_enabled_modules which contains unpicklable module objects)
     from antismash.common.subprocessing import parallel_function
