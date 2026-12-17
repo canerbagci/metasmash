@@ -131,6 +131,10 @@ nav {
             padding-top: 9px;
             line-height: 200%;
         }
+        & .upstream-version {
+            font-size: 14px;
+            opacity: 0.8;
+        }
     }
     & .ancillary-links {
         display: block;

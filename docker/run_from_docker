@@ -3,6 +3,11 @@
 set -o errexit
 set -o nounset
 
+# metaSMASH does not publish a container image: build one from the repository root first with
+#   docker build -t metasmash .
+# or point METASMASH_IMAGE at an image of your own.
+readonly METASMASH_IMAGE=${METASMASH_IMAGE:-metasmash:latest}
+
 # ADJUST THIS FOR YOUR SYSTEM
 readonly DATABASE_DIR=${DATABASE_DIR:-/data/databases}
 
@@ -31,6 +36,6 @@ docker run \
     --detach=false \
     --rm \
     --user=$(id -u):$(id -g) \
-    docker.io/antismash/antismash-dev:latest \
+    ${METASMASH_IMAGE} \
     ${INPUT_FILE} \
     $@

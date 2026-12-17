@@ -90,6 +90,13 @@ class OptionsLayer:
         """ Returns the base filename for the output files """
         return os.path.basename(self.options.output_basename)
 
+    @property
+    def upstream_version(self) -> str:
+        """ Returns the antiSMASH version this metaSMASH build is based on """
+        # imported here, since antismash.main imports this module
+        from antismash.main import UPSTREAM_VERSION  # pylint: disable=import-outside-toplevel
+        return UPSTREAM_VERSION
+
 
 class RecordLayer:
     """ A layer for Record instances """

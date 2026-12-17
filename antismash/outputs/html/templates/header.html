@@ -1,14 +1,15 @@
   <nav>
     <div class="main-link">
      <div>
-        <a href="{{options.base_url}}">
+        <a href="{{options.urls.metasmash_url}}">
           <img src="images/{{options.taxon}}_{{options.branding.lower()}}_logo.svg" alt="{{options.branding}} logo" style="width:40px;height:unset;">
         </a>
        </div>
        <div>
-        <a href="{{options.base_url}}">
+        <a href="{{options.urls.metasmash_url}}">
           {{ options.branding }} version {{options.version}}
         </a>
+        <span class="upstream-version">(based on antiSMASH {{options.upstream_version}})</span>
       </div>
     </div>
     <div class="custom-description">{{options.html_description}}</div>
@@ -32,9 +33,9 @@
         {% endif %}
         </ul>
       </div>
-      <div class="ancillary-link"><a href="{{options.base_url}}#!/about"><img src="images/about.svg" alt="about"> &nbsp; About</a></div>
+      <div class="ancillary-link"><a href="{{options.urls.metasmash_url}}"><img src="images/about.svg" alt="about"> &nbsp; About</a></div>
       <div class="ancillary-link"><a href="{{options.urls.docs_baseurl}}"><img src="images/help.svg" alt="help"> &nbsp; Help</a></div>
-      <div class="ancillary-link"><a href="{{options.base_url}}#!/contact"><img src="images/contact.svg" alt="contact"> &nbsp; Contact</a></div>
+      <div class="ancillary-link"><a href="{{options.urls.issues_url}}"><img src="images/contact.svg" alt="contact"> &nbsp; Contact</a></div>
     </div>
   </nav>
   {% if filter_data is defined %}

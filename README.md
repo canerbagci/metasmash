@@ -137,13 +137,22 @@ In streaming mode, the two phases use workers differently:
 - **Example:** `metasmash --cpus 32 --workers 8 input.fasta` runs 8 parallel records, each using 4 threads internally — a good balance for large metagenomes on a 32-core machine.
 - **Default (`workers ≈ cpus / 4`, min 2):** balances throughput and memory by giving each Phase 2 worker ~4 threads for hmmsearch/diamond/blastp.
 
+## Citing metaSMASH
+
+If you use metaSMASH, please cite:
+
+> Bagci C, Blin K, Ziemert N. metaSMASH: Scalable Biosynthetic Gene Cluster Detection for Large Metagenomic Assemblies. *bioRxiv* (2026). <https://doi.org/10.64898/2026.07.22.739405>
+
+metaSMASH is built on antiSMASH, so please also cite:
+
+> Blin K, Shaw S, Vader L, et al. antiSMASH 8.0: extended gene cluster detection capabilities and analyses of chemistry, enzymology, and regulation. *Nucleic Acids Research* 53(W1):W32–W38 (2025). <https://doi.org/10.1093/nar/gkaf334>
+
 ## Upstream antiSMASH
 
-For general antiSMASH usage, module documentation, citation information, and the web server, see the upstream project:
+For general antiSMASH usage, module documentation, and the web server, see the upstream project:
 
 - **Repository**: <https://github.com/antismash/antismash>
 - **Documentation**: <https://docs.antismash.secondarymetabolites.org/>
-- **Citations**: <http://antismash.secondarymetabolites.org/#!/about>
 
 ## License
 
