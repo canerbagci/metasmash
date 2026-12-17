@@ -253,10 +253,12 @@ class TestWindowedStreamingPipeline(unittest.TestCase):
             "streaming_phase1_batch_size": 0,
             "streaming_phase2_window_size": 0,
             "output_skip_records_without_regions": False,
-            "summary_gbk": False,
-            "compress_summary": False,
+            "gbk_enabled": True,
+            "gbk_summary": False,
+            "gbk_compress_summary": False,
             "compress_json": False,
-            "region_gbks": False,
+            "gbk_regions": False,
+            "is_module_excluded": lambda self, _name: False,
             "zip_output": False,
             "html_taxonomy": "",
             "html_bins": "",
@@ -411,8 +413,8 @@ class TestWindowedStreamingPipeline(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             options = self._make_options(temp_dir)
-            options.summary_gbk = True
-            options.compress_summary = True
+            options.gbk_summary = True
+            options.gbk_compress_summary = True
             options.compress_json = True
             with mock.patch("antismash.main.prepare_output_directory"), \
                  mock.patch("antismash.main._preload_pfam_caches"), \

@@ -7,10 +7,11 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from antismash.main import get_all_modules
 from antismash.common.layers import OptionsLayer, RecordLayer, RegionLayer
 from antismash.common.secmet.locations import CompoundLocation, FeatureLocation
 from antismash.common.secmet.test.helpers import DummyCDS, DummyRecord, DummyRegion
-from antismash.common.test.helpers import get_simple_options
+from antismash.config import build_config, destroy_config
 from antismash.modules import clusterblast
 
 
@@ -19,13 +20,17 @@ class TestHTMLReuse(unittest.TestCase):
         whether HTML sections should be generated
     """
     def setUp(self):
-        self.options = OptionsLayer(get_simple_options(clusterblast, []), modules=[clusterblast])
+        self.options = OptionsLayer(build_config([], isolated=True, modules=get_all_modules()),
+                                                 modules=[clusterblast])
         region = DummyRegion()
         self.record = RecordLayer(DummyRecord(features=[region]), results=None, options=self.options)
         self.region = RegionLayer(self.record, region)
 
-        self.results = Mock(spec=["general", "knowncluster", "subcluster"],
-                            general=None, knowncluster=None, subcluster=None)
+        self.results = Mock(spec=["general", "knowncluster"],
+                            general=None, knowncluster=None)
+
+    def tearDown(self):
+        destroy_config()
 
     def build_result(self):
         result = clusterblast.results.GeneralResults(self.record.id, data_version=1)
@@ -51,23 +56,15 @@ class TestHTMLReuse(unittest.TestCase):
         assert len(sections.detail_sections) == 1
         assert sections.detail_sections[0].label == "KnownClusterBlast"
 
-    def test_sub(self):
-        self.results.subcluster = self.build_result()
-        sections = self.check()
-        assert len(sections.detail_sections) == 1
-        assert sections.detail_sections[0].label == "SubClusterBlast"
-
     def test_all(self):
         self.results.knowncluster = self.build_result()
         self.results.general = self.build_result()
-        self.results.subcluster = self.build_result()
         with patch.object(clusterblast.html_output, "is_good_enough", return_value=True):
-            sections = self.check(expected_call_count=3)
-        assert len(sections.detail_sections) == 3
+            sections = self.check(expected_call_count=2)
+        assert len(sections.detail_sections) == 2
         assert {section.label for section in sections.detail_sections} == {
             "ClusterBlast",
             "KnownClusterBlast",
-            "SubClusterBlast",
         }
 
 

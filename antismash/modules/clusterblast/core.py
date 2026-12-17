@@ -151,30 +151,6 @@ def get_core_gene_ids(record: secmet.Record) -> Set[str]:  # TODO: consider movi
     return cores
 
 
-def run_blast(query: str, database: str) -> str:
-    """ Runs blastp, comparing the given query with the given database
-
-        An output file will be created, using the name of the query but with the
-        extension changed to .out
-
-        Arguments:
-            query: the path of query sequence file
-            target: the path of the database to compare to
-
-        Returns:
-            the name of the created output file
-    """
-    out_file = query.rsplit(".", 1)[0] + ".out"
-    command = ["blastp", "-db", database, "-query", query, "-outfmt", "6",
-               "-max_target_seqs", "10000", "-evalue", "1e-05",
-               "-num_threads", str(subprocessing.get_effective_cpus()),
-               "-out", out_file]
-    res = subprocessing.execute(command)
-    if not res.successful():
-        raise RuntimeError(f"blastp run failed: ...{res.stderr[-200:]!r}")
-    return out_file
-
-
 def run_diamond_on_all_regions(regions: Sequence[secmet.Region], database: str) -> str:
     """ Runs diamond, comparing all features in the given regions to the given database
 
@@ -356,7 +332,7 @@ def load_clusterblast_database(searchtype: str = "clusterblast",
 
         Arguments:
             searchtype: determines which database to use, allowable values:
-                            clusterblast, subclusterblast, knownclusterblast
+                            clusterblast, knownclusterblast
             data_dir: overrides the automated location building from searchtype
                       to use the explicit path provided
         Returns:
@@ -384,12 +360,8 @@ def preload_clusterblast_databases(options: ConfigType) -> None:
     # since the caches are keyed by data directory
     # pylint: disable=import-outside-toplevel  # avoids circular imports
     from .known import _get_data_dir as _get_known_data_dir
-    from .sub import SUB_DATA
     if options.cb_general:
         _, proteins = load_clusterblast_database("clusterblast")
-        proteins.warm_cache()
-    if options.cb_subclusters:
-        _, proteins = load_clusterblast_database(data_dir=SUB_DATA)
         proteins.warm_cache()
     if options.cb_knownclusters:
         _, proteins = load_clusterblast_database(data_dir=_get_known_data_dir(options))

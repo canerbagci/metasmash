@@ -5,7 +5,6 @@
     JSON for use by the webpage javascript
 """
 
-import os
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from antismash.common import html_renderer, path
@@ -16,7 +15,7 @@ from antismash.common.secmet.qualifiers.gene_functions import GeneFunction
 from antismash.common.secmet.qualifiers.go import GOQualifier
 from antismash.config import ConfigType
 from antismash.detection.tigrfam.tigr_domain import TIGRDomain
-from antismash.modules import clusterblast, smcog_trees, tfbs_finder as tfbs, tta
+from antismash.modules import clusterblast, tfbs_finder as tfbs, tta
 from antismash.outputs.html.area_packing import build_area_rows
 
 CDS_TEMPLATE_PATH = path.get_full_path(__file__, "templates", "cds_detail.html")
@@ -235,7 +234,7 @@ def convert_binding_sites(region: Region, results: Dict[str, ModuleResults]) -> 
     if not tfbs_results:
         return sites
     assert isinstance(tfbs_results, tfbs.TFBSFinderResults)
-    confidence = tfbs.tfbs_finder.Confidence.MEDIUM
+    confidence = tfbs.tfbs_finder.Confidence.STRONG
     for hits in tfbs_results.get_hits_by_region(region.get_region_number(),
                                                 confidence=confidence, allow_better=True):
         sites.append({
@@ -314,7 +313,7 @@ def generate_tigr_tooltip(record: Record, feature: CDSFeature) -> List[str]:
 
 def get_description(record: Record, feature: CDSFeature, type_: str,
                     options: ConfigType,
-                    results: dict[str, ModuleResults],
+                    results: dict[str, ModuleResults],  # pylint: disable=unused-argument
                     ) -> str:
     "Get the description text of a CDS feature"
 
@@ -323,7 +322,6 @@ def get_description(record: Record, feature: CDSFeature, type_: str,
                    f"PROGRAM=blastp&BLAST_PROGRAMS=blastp&QUERY={feature.translation}&"
                    "LINK_LOC=protein&PAGE_TYPE=BlastSearch"),
         "transport": "",
-        "smcog_tree": "",
         "context": (
             "http://www.ncbi.nlm.nih.gov/projects/sviewer/"
             "?Db=gene&DbFrom=protein&Cmd=Link&noslider=1"
@@ -341,11 +339,6 @@ def get_description(record: Record, feature: CDSFeature, type_: str,
         urls["transport"] = ("http://blast.jcvi.org/er-blast/index.cgi?project=transporter;"
                              "program=blastp;database=pub/transporter.pep;"
                              f"sequence=sequence%%0A{feature.translation}")
-
-    if smcog_trees.__name__ in results:
-        image_path = os.path.join(options.output_dir, "smcogs", f"{feature.get_name()}.png")
-        if os.path.exists(image_path):
-            urls["smcog_tree"] = os.path.relpath(image_path, options.output_dir)
 
     asf_notes = generate_asf_tooltip_section(record, feature)
     go_notes = generate_pfam2go_tooltip(record, feature)

@@ -29,7 +29,7 @@ def get_arguments() -> ModuleArgs:
 
 def is_enabled(options: ConfigType) -> bool:
     """ Whether the module is enabled """
-    return not options.minimal or options.terpene_enabled
+    return options.terpene_enabled and not options.is_module_excluded(NAME)
 
 
 def check_options(_options: ConfigType) -> list[str]:
@@ -132,6 +132,6 @@ def run_on_record(record: Record, results: TerpeneResults, _options: ConfigType)
 
     logging.info("Analysing terpene clusters")
     for cluster in terpene_clusters:
-        results.cluster_predictions[cluster.get_protocluster_number()] = analyse_cluster(cluster)
+        results.cluster_predictions[cluster.get_protocluster_number()] = analyse_cluster(cluster, record)
 
     return results

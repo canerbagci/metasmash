@@ -79,7 +79,7 @@ metasmash --streaming off input.fasta
 | `--html-taxonomy PATH` | *(none)* | Two-column TSV mapping contig IDs to taxonomy lineages; rendered in the dashboard overview table. |
 | `--html-bins PATH` | *(none)* | TSV assigning contigs to genome bins, optionally with per-bin quality and taxonomy; adds the Genome Bins page. See [Genome bins file](#genome-bins-file). |
 
-All standard antiSMASH options (e.g. `--cpus`, `--genefinding-tool`, `--cb-knownclusters`, `--minimal`) work as usual. Run `metasmash --help` for the full list, or see the [upstream documentation](https://docs.antismash.secondarymetabolites.org/).
+All standard antiSMASH options (e.g. `--cpus`, `--genefinding-tool`, `--cb-knownclusters`, `--restrict-modules-to`) work as usual. Run `metasmash --help` for the full list, or see the [upstream documentation](https://docs.antismash.secondarymetabolites.org/).
 
 ### Genome bins file
 
