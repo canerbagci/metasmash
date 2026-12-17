@@ -12,6 +12,8 @@ var lazyRegionLoader = (function () {
     var _regions = null;   // reference to global all_regions
     var _records = null;   // reference to global recordData
     var _results = null;   // reference to global resultsData
+    // viewer config passed to antismash.js start()/setData(); its filters stay off for now
+    var _config = {};
 
     // Track loading state per anchor: "pending" | "loading" | "loaded"
     var _state = {};
@@ -269,6 +271,18 @@ var lazyRegionLoader = (function () {
         });
     }
 
+    /** The regions to hand to the viewer: only those fully loaded, in page order.
+     *  antismash.js (0.17+) turns every region it is given into a Region object and may
+     *  draw any of them, which fails for the lightweight index entries of regions not yet
+     *  loaded (and the single-region page has no entry at all until its region loads).
+     *  Navigation between regions is handled here, using the full _regions.order.
+     */
+    function _loadedRegions() {
+        var view = Object.create(_regions);
+        view.order = _regions.order.filter(function (a) { return _state[a] === "loaded"; });
+        return view;
+    }
+
     /** Bind the viewer's handlers for one region's freshly injected HTML.
      */
     function _bindRegion(anchor) {
@@ -299,11 +313,12 @@ var lazyRegionLoader = (function () {
         regionOnly.order = [anchor];
         window.$ = scoped$;
         try {
-            viewer["start"](regionOnly, _results, []);
+            viewer["start"](regionOnly, _results, [], _config);
         } finally {
             window.$ = real$;
-            // restore the full region set (next/prev navigation uses its order)
-            viewer["setData"](_regions, _results);
+            // hand the viewer all loaded regions again: since antismash.js 0.17 it keeps
+            // its own copies, made here, so regions loaded since the last call are added
+            viewer["setData"](_loadedRegions(), _results, [], _config);
         }
         _bound[anchor] = true;
     }
@@ -357,10 +372,12 @@ var lazyRegionLoader = (function () {
     }
 
     /** Initialise the lazy loader, hook into hash navigation */
-    function init(regions, records, results) {
+    function init(regions, records, results, config) {
         _regions = regions;
         _records = records;
         _results = results;
+        _config = config || {};
+
 
         // Build O(1) anchor lookup map
         _buildAnchorMap();
@@ -418,7 +435,7 @@ var lazyRegionLoader = (function () {
         // Bind the page-level viewer handlers. No records are passed, as the
         // overview minimaps are drawn for the visible overview page only.
         if (typeof viewer !== "undefined" && viewer["start"]) {
-            viewer["start"](_regions, _results, []);
+            viewer["start"](_loadedRegions(), _results, [], _config);
         }
     }
 
