@@ -4,8 +4,6 @@
 # for test files, silence irrelevant and noisy pylint warnings
 # pylint: disable=use-implicit-booleaness-not-comparison,protected-access,missing-docstring
 
-import base64
-import gzip
 import json
 import os
 import unittest
@@ -28,6 +26,7 @@ from antismash.outputs.html.generator import (
     finalize_streaming_html_output,
 )
 from antismash.outputs.html.streaming_summary import StreamingRecordSummary, StreamingRegionSummary, StreamingRelatedAreaSummary
+from antismash.outputs.html.test.helpers import read_bundle_index, read_bundled_region
 
 
 class TestOutput(unittest.TestCase):
@@ -65,7 +64,7 @@ class TestOutput(unittest.TestCase):
         with TemporaryDirectory() as temp_dir:
             update_config({"output_dir": temp_dir})
             assert generate_webpage([record], [{}], self.options, get_all_modules())
-            assert _read_bundle_index(temp_dir) == {"r1c1": 1}
+            assert read_bundle_index(temp_dir) == {"r1c1": 1}
             with open(os.path.join(temp_dir, "regions_data", "0001.js"), encoding="utf-8") as handle:
                 assert '_regionsData["r1c1"] = "' in handle.read()
             assert not os.path.exists(os.path.join(temp_dir, "regions"))
@@ -222,7 +221,7 @@ class TestStreamingHtmlSummaries(unittest.TestCase):
             assert summary is not None
             # no per-region files
             assert not os.path.exists(os.path.join(temp_dir, "regions"))
-            payload = _read_bundled_region(temp_dir, "r7c1")
+            payload = read_bundled_region(temp_dir, "r7c1")
             assert payload["region"]["anchor"] == "r7c1"
             assert payload["html"] == "<div>fragment</div>"
 
@@ -561,7 +560,7 @@ class TestRegionDataBundles(unittest.TestCase):
             assert sorted(os.listdir(bundle_dir)) == ["0001.js", "0002.js", "0003.js",
                                                       "0004.js", "0005.js", "index.js"]
             for i in range(5):
-                assert _read_bundled_region(temp_dir, f"r{i}c1")["region"] == {"anchor": f"r{i}c1"}
+                assert read_bundled_region(temp_dir, f"r{i}c1")["region"] == {"anchor": f"r{i}c1"}
 
     def test_bundles_share_files_below_max_bytes(self):
         with TemporaryDirectory() as temp_dir:
@@ -569,32 +568,12 @@ class TestRegionDataBundles(unittest.TestCase):
             for i in range(5):
                 writer.write_region(f"r{i}c1", {"anchor": f"r{i}c1"}, {"mod": i}, "html")
             writer.finalize()
-            index = _read_bundle_index(temp_dir)
+            index = read_bundle_index(temp_dir)
             assert index == {f"r{i}c1": 1 for i in range(5)}
-            assert _read_bundled_region(temp_dir, "r3c1")["results"] == {"mod": 3}
+            assert read_bundled_region(temp_dir, "r3c1")["results"] == {"mod": 3}
 
     def test_empty_writer_still_writes_index(self):
         with TemporaryDirectory() as temp_dir:
             generator.StreamingRegionDataWriter(temp_dir).finalize()
-            assert _read_bundle_index(temp_dir) == {}
+            assert read_bundle_index(temp_dir) == {}
             assert os.listdir(os.path.join(temp_dir, generator.REGIONS_DATA_DIR)) == ["index.js"]
-
-
-def _read_bundle_index(output_dir):
-    with open(os.path.join(output_dir, generator.REGIONS_DATA_DIR, "index.js"), encoding="utf-8") as handle:
-        content = handle.read()
-    prefix = "var _regionsDataIndex = "
-    assert content.startswith(prefix)
-    return json.loads(content[len(prefix):].rstrip().rstrip(";"))
-
-
-def _read_bundled_region(output_dir, anchor):
-    """ Decodes one region's payload from its bundle, as lazy_loader.js does """
-    bundle = _read_bundle_index(output_dir)[anchor]
-    path = os.path.join(output_dir, generator.REGIONS_DATA_DIR, f"{bundle:04d}.js")
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            if line.startswith(f'_regionsData["{anchor}"] = "'):
-                encoded = line.split('"')[3]
-                return json.loads(gzip.decompress(base64.b64decode(encoded)))
-    raise AssertionError(f"{anchor} not in bundle {bundle}")

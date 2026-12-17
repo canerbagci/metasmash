@@ -4,7 +4,6 @@
 # for test files, silence irrelevant and noisy pylint warnings
 # pylint: disable=use-implicit-booleaness-not-comparison,protected-access,missing-docstring
 
-import os
 import unittest
 
 import antismash
@@ -13,6 +12,7 @@ from antismash.common.test import helpers
 from antismash.common.secmet import Record
 from antismash.config import build_config, destroy_config
 from antismash.modules import lanthipeptides
+from antismash.outputs.html.test.helpers import get_region_html
 
 
 class IntegrationLanthipeptides(unittest.TestCase):
@@ -33,9 +33,7 @@ class IntegrationLanthipeptides(unittest.TestCase):
 
     def run_lanthi(self, genbank, html_snippet, expected_motifs=1):
         def callback(output_dir):
-            with open(os.path.join(output_dir, "index.html"), encoding="utf-8") as handle:
-                content = handle.read()
-                assert html_snippet in content
+            assert html_snippet in get_region_html(output_dir)
 
         rec = Record.from_genbank(genbank, taxon="bacteria")[0]
         assert not rec.get_cds_motifs()

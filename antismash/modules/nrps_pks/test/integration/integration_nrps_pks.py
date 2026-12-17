@@ -4,7 +4,6 @@
 # for test files, silence irrelevant and noisy pylint warnings
 # pylint: disable=use-implicit-booleaness-not-comparison,protected-access,missing-docstring
 
-import os
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +15,7 @@ from antismash.common.test import helpers
 from antismash.config import build_config, destroy_config
 from antismash.detection import nrps_pks_domains
 from antismash.modules import nrps_pks
+from antismash.outputs.html.test.helpers import get_region_html
 
 
 class IntegrationWithoutNRPSPKS(unittest.TestCase):
@@ -42,14 +42,13 @@ def ensure_module_lids_shown(output_dir: str):
     starter = '<input class="show-module-domains" type="checkbox"'
     shown_snippet = f"{starter}>"
     hidden_snippet = f"{starter} checked>"
-    with open(os.path.join(output_dir, "index.html"), encoding="utf-8") as handle:
-        content = handle.read()
-        assert starter in content, f"all variants missing of {starter}"
-        shown = shown_snippet in content
-        hidden = hidden_snippet in content
-        # one of the above has to be true, if both are missing that's a big (and different) problem
-        assert not hidden, f"'{hidden_snippet}' found in HTML, lids would be hidden"
-        assert shown, f"'{shown_snippet}' missing from HTML, lids wouldn't be shown"
+    content = get_region_html(output_dir)
+    assert starter in content, f"all variants missing of {starter}"
+    shown = shown_snippet in content
+    hidden = hidden_snippet in content
+    # one of the above has to be true, if both are missing that's a big (and different) problem
+    assert not hidden, f"'{hidden_snippet}' found in HTML, lids would be hidden"
+    assert shown, f"'{shown_snippet}' missing from HTML, lids wouldn't be shown"
 
 
 class IntegrationNRPSPKS(unittest.TestCase):

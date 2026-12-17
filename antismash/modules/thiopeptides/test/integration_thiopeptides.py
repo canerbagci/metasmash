@@ -4,7 +4,6 @@
 # for test files, silence irrelevant and noisy pylint warnings
 # pylint: disable=use-implicit-booleaness-not-comparison,protected-access,missing-docstring
 
-import os
 import unittest
 
 import antismash
@@ -12,6 +11,7 @@ from antismash.common import path, secmet
 from antismash.common.test import helpers
 from antismash.config import destroy_config, build_config
 from antismash.modules import thiopeptides
+from antismash.outputs.html.test.helpers import get_region_html
 
 
 class TestIntegration(unittest.TestCase):
@@ -97,9 +97,7 @@ class TestIntegration(unittest.TestCase):
     def test_thiostrepton(self):
         def callback(outdir):
             # make sure the html_output section was tested
-            with open(os.path.join(outdir, "index.html"), encoding="utf-8") as handle:
-                content = handle.read()
-                assert "Leader:" in content
+            assert "Leader:" in get_region_html(outdir)
 
         genbank = path.get_full_path(__file__, 'data', 'thiostrepton_before_analysis.gbk')
         result = helpers.run_and_regenerate_results_for_module(genbank, thiopeptides,
