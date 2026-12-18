@@ -341,6 +341,39 @@ def feature_from_json(data: Union[str, Dict]) -> SeqFeature:
                       qualifiers=data["qualifiers"])
 
 
+def serialise_record_with_results(record: Record,
+                                  mod_results: Dict[str, Union[ModuleResults, Dict[str, Any]]],
+                                  ) -> str:
+    """ Serialises a single record and its module results to JSON text, as
+        StreamingJsonWriter writes it.
+
+        Arguments:
+            record: the secmet Record to serialize
+            mod_results: the module results dict for this record
+
+        Returns:
+            the record's JSON text
+    """
+    bio_record = record.to_biopython()
+    json_record = record_to_json(bio_record)
+    json_record["areas"] = gather_record_areas(record)
+    if record.original_id:
+        json_record["original_id"] = record.original_id
+    json_record["gc_content"] = record.get_gc_content()
+
+    modules: Dict[str, Dict] = OrderedDict()
+    for module, m_results in mod_results.items():
+        if m_results is None:
+            continue
+        if isinstance(m_results, ModuleResults):
+            modules[module] = m_results.to_json()
+        else:
+            raise TypeError(
+                f"Module results for module {module} are of invalid type: {type(m_results)}")
+    json_record["modules"] = modules
+    return json.dumps(json_record)
+
+
 class StreamingJsonWriter:
     """ Writes antiSMASH JSON output incrementally, one record at a time.
 
@@ -381,28 +414,18 @@ class StreamingJsonWriter:
                 record: the secmet Record to serialize
                 mod_results: the module results dict for this record
         """
+        self.write_serialised_record(serialise_record_with_results(record, mod_results))
+
+    def write_serialised_record(self, serialised: str) -> None:
+        """ Write a single record that was already serialised, e.g. by an analysis
+            worker, with serialise_record_with_results(record, mod_results).
+
+            Arguments:
+                serialised: the record's JSON text
+        """
         if self._record_count > 0:
             self._handle.write(", ")
-
-        bio_record = record.to_biopython()
-        json_record = record_to_json(bio_record)
-        json_record["areas"] = gather_record_areas(record)
-        if record.original_id:
-            json_record["original_id"] = record.original_id
-        json_record["gc_content"] = record.get_gc_content()
-
-        modules: Dict[str, Dict] = OrderedDict()
-        for module, m_results in mod_results.items():
-            if m_results is None:
-                continue
-            if isinstance(m_results, ModuleResults):
-                modules[module] = m_results.to_json()
-            else:
-                raise TypeError(
-                    f"Module results for module {module} are of invalid type: {type(m_results)}")
-        json_record["modules"] = modules
-
-        self._handle.write(json.dumps(json_record))
+        self._handle.write(serialised)
         self._record_count += 1
 
     def finalize(self, timings: Dict[str, Dict[str, float]] = None) -> None:

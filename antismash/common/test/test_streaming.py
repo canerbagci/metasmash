@@ -10,6 +10,7 @@
 """
 
 import gzip
+from io import StringIO
 import json
 import os
 import tempfile
@@ -511,6 +512,72 @@ class TestWindowedStreamingPipeline(unittest.TestCase):
         finalize_html.assert_called_once()
         assert finalize_html.call_args.args[0] == []
         assert finalize_html.call_args.args[1] == []
+
+    def test_phase2_json_before_annotation(self):
+        # upstream (and the classic path) write the JSON before the analysis results are
+        # added to the record and before the GenBank comment, so reloading the JSON with
+        # --reuse-results can't annotate a record twice; streaming must do the same
+        from antismash.common.module_results import ModuleResults
+        from antismash.common.secmet.features import Feature, Region
+        from antismash.common.secmet.locations import FeatureLocation
+        from antismash.common.secmet.test.helpers import DummyRecord, DummySubRegion
+        from antismash.common.serialiser import StreamingJsonWriter
+        from antismash.main import _run_phase2_window
+
+        class AnnotatingResults(ModuleResults):  # pylint: disable=abstract-method
+            def to_json(self):
+                return {"record_id": self.record_id}
+
+            def add_to_record(self, record):
+                record.add_feature(Feature(FeatureLocation(10, 40, 1), feature_type="misc_feature",
+                                           created_by_antismash=True))
+
+        class AnnotatingModule:
+            NAME = "annotating"
+
+            @staticmethod
+            def is_enabled(_options):
+                return True
+
+            @staticmethod
+            def run_on_record(record, _results, _options):
+                return AnnotatingResults(record.id)
+
+        def fake_parallel(function, args, cpus=None):  # pylint: disable=unused-argument
+            for argset in args:
+                yield function(*argset)
+
+        record = DummyRecord(seq="A" * 200, record_id="rec0")
+        subregion = DummySubRegion(start=0, end=100)
+        record.add_subregion(subregion)
+        record.add_region(Region(subregions=[subregion]))
+
+        options = self._make_options("/tmp")
+        options.gbk_summary = True
+        options.start = options.end = -1
+        options.branding = "antiSMASH"
+        json_handle, gbk_handle = StringIO(), StringIO()
+        json_writer = StreamingJsonWriter(json_handle, "input.fa", "0.1.6", "bacteria")
+
+        with mock.patch("antismash.common.subprocessing.parallel_function_lazy",
+                        side_effect=fake_parallel), \
+             mock.patch("antismash.main.get_analysis_modules", return_value=[AnnotatingModule]):
+            _, regions_count, failed_count, _ = _run_phase2_window(
+                {"rec0": (record, {})}, options, options, 1,
+                json_writer, [], None, None, gbk_handle,
+                {}, [], [], set(),
+                0, 0, 0, None, 1, 1,
+            )
+        json_writer.finalize()
+
+        assert (regions_count, failed_count) == (1, 0)
+        json_record = json.loads(json_handle.getvalue())["records"][0]
+        assert sorted(feature["type"] for feature in json_record["features"]) == ["region", "subregion"]
+        assert "structured_comment" not in json_record["annotations"]
+        assert json_record["modules"] == {"AnnotatingModule": {"record_id": "rec0"}}
+        # the annotations still reach the GenBank output
+        assert "misc_feature" in gbk_handle.getvalue()
+        assert "antiSMASH-Data" in gbk_handle.getvalue()
 
     def test_phase2_window_writes_detection_only_json_on_analysis_failure(self):
         from antismash.main import _RECORD_FAILED, _run_phase2_window

@@ -970,21 +970,24 @@ def process_record_analysis(record_and_results: tuple, options: ConfigType,
 
         Returns:
             a tuple of (record, module_results, timings, light_record, record_summary,
-            region_payloads, gbk_text); light_record/record_summary are None and region_payloads
-            empty when html is disabled or there are no regions; gbk_text is the pre-serialised
-            GenBank summary record (None when --no-gbk-summary or no regions)
+            region_payloads, gbk_text, json_text); light_record/record_summary are None and
+            region_payloads empty when html is disabled or there are no regions; gbk_text is the
+            pre-serialised GenBank summary record (None when --no-gbk-summary or no regions);
+            json_text is the record's pre-serialised JSON (None unless finalised here)
     """
     record, module_results = record_and_results
 
     if record.skip or not record.get_regions():
-        return record, module_results, {}, None, None, [], None
+        return record, module_results, {}, None, None, [], None, None
 
     logging.info("Starting analysis for record: %s", record.id)
     try:
         analysis_modules = get_analysis_modules()
         timings = analyse_record(record, options, analysis_modules, module_results)
         if not finalise_in_worker:
-            return record, module_results, timings, None, None, [], None
+            return record, module_results, timings, None, None, [], None, None
+        # The JSON is serialised first, as upstream writes it before annotating the record
+        json_text = serialiser.serialise_record_with_results(record, module_results)
         # Per-record output writing moved here (runs in parallel analysis workers) rather than
         # in the parent's serial consume loop (the Phase-2 "drain"). Order matches the previous
         # parent order: write_outputs, then add_to_record, then region rendering (which reads the
@@ -1030,7 +1033,7 @@ def process_record_analysis(record_and_results: tuple, options: ConfigType,
             del bio_record
         logging.info("Completed analysis for record: %s", record.id)
         return (record, module_results, timings, light_record, record_summary,
-                region_payloads, gbk_text)
+                region_payloads, gbk_text, json_text)
     except Exception as e:
         logging.error("Error during analysis for record %s: %s", record.id, str(e))
         raise
@@ -1675,8 +1678,8 @@ def _run_phase2_window(phase2_inputs: Dict[str, Tuple[Record, Dict[str, Any]]],
                 )
             continue
 
-        (record, mod_results, analysis_timings, light_record, record_summary,
-         region_payloads, gbk_text) = item
+        (record, _mod_results, analysis_timings, light_record, record_summary,
+         region_payloads, gbk_text, json_text) = item
 
         if analysis_timings and record.id in timings_by_record:
             timings_by_record[record.id].update(analysis_timings)
@@ -1686,7 +1689,7 @@ def _run_phase2_window(phase2_inputs: Dict[str, Tuple[Record, Dict[str, Any]]],
         # write_outputs + add_to_record + region rendering now run in the analysis worker
         # (parallel). The parent only does the shared-handle writes below, timed per-component.
         _t = time.perf_counter()
-        json_writer.write_record(record, mod_results)
+        json_writer.write_serialised_record(json_text)
         _drain_json += time.perf_counter() - _t
 
         # the worker already did to_biopython() + per-region .gbk writes and pre-serialised the
@@ -2373,8 +2376,8 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
                 cpus=options.workers,
             )
 
-            # Update records/results from analysis output. process_record_analysis returns a
-            # 7-tuple (record, results, timings, + per-record output payloads); the classic path
+            # Update records/results from analysis output. process_record_analysis returns an
+            # 8-tuple (record, results, timings, + per-record output payloads); the classic path
             # only consumes the first three (html_enabled is False, so the rest are empty/None).
             for result in analysis_output:
                 record, mod_results, timings = result[0], result[1], result[2]
