@@ -65,7 +65,7 @@ class TestConfig(unittest.TestCase):
         assert options.streaming_phase1_batch_size == 512
 
     def test_namespace_initialisation(self):
-        # test intialisation from namespace
+        # test initialisation from namespace
         namespace = Namespace()
         namespace.taxon = 'fungi'
         config = update_config(namespace)
@@ -211,8 +211,8 @@ class TestExecutableArg(unittest.TestCase):
         options = self.core_parser.parse_args(["--executable-paths", "diamond=alt_diamond",
                                                "--executable-paths", "hmmscan=alt_hmmscan"])
         print(options.executables.__dict__)
-        assert options.executables.diamond == "/path/to/alt_diamond"
-        assert options.executables.hmmscan == "/path/to/alt_hmmscan"
+        assert options.executables.diamond.path == "/path/to/alt_diamond"
+        assert options.executables.hmmscan.path == "/path/to/alt_hmmscan"
 
 
 def test_hmmer_engine_defaults_to_subprocess():

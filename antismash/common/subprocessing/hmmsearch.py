@@ -7,6 +7,7 @@
 import logging
 import multiprocessing
 import os
+<<<<<<< HEAD
 import re
 from typing import List
 
@@ -18,6 +19,17 @@ from .base import execute, get_config, get_effective_cpus, SearchIO, parallel_fu
 def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False,
                   force_single_core: bool = False
                   ) -> List[SearchIO._model.query.QueryResult]:  # pylint: disable=protected-access
+=======
+
+from helperlibs.wrappers.io import TemporaryDirectory
+
+from .base import execute, get_config, QueryResult, SearchIO
+
+
+def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False,
+                  opts: list[str] | None = None,
+                  ) -> list[QueryResult]:
+>>>>>>> upstream/master
     """ Run hmmsearch on a HMM file and a fasta input
 
         Arguments:
@@ -25,12 +37,17 @@ def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool =
             target_sequence: the fasta input to search as a string
             use_tempfile: if True, a tempfile will be written for the fasta input
                           instead of piping
+<<<<<<< HEAD
             force_single_core: if True, only use 1 CPU core regardless of config
+=======
+            opts: any extra options to pass to hmmsearch, e.g. thresholds
+>>>>>>> upstream/master
 
         Returns:
             a list of hmmsearch results as parsed by SearchIO
     """
     config = get_config()
+<<<<<<< HEAD
 
     # Dispatch to pyhmmer in-process backend when requested
     if getattr(config, "hmmer_engine", "subprocess") == "pyhmmer":
@@ -125,8 +142,13 @@ def run_hmmsearch_on_record(query_hmmfile: str, target_sequence: str, use_tempfi
     """
     config = get_config()
     command = [config.executables.hmmsearch, "--cpu", str(cpu),
+=======
+    command = [config.executables.hmmsearch.path,
+               "--cpu", str(config.cpus),
+>>>>>>> upstream/master
                "-o", os.devnull,  # throw away the verbose output
                "--domtblout", "result.domtab",
+               *(opts or []),
                query_hmmfile]
 
     with TemporaryDirectory(change=True):
@@ -191,7 +213,8 @@ def run_hmmsearch_parallel(query_hmmfile: str, target_sequence: str, use_tempfil
 def run_hmmsearch_version() -> str:
     """ Get the version of the hmmsearch """
 
-    hmmsearch = get_config().executables.hmmsearch
+    info = get_config().executables.hmmsearch
+    hmmsearch = info.path
     command = [
         hmmsearch,
         "-h",
@@ -203,4 +226,6 @@ def run_hmmsearch_version() -> str:
         raise RuntimeError(msg % hmmsearch)
 
     version_line = help_text.split('\n')[1]
-    return version_line.split()[2]
+    version = version_line.split()[2]
+    info.update_version(version)
+    return version

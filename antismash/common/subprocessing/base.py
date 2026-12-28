@@ -26,6 +26,9 @@ with warnings.catch_warnings():
 #     which doesn't necessarily run in parallel
 multiprocessing.set_start_method("fork")
 
+# for use with the different sequence search wrappers
+QueryResult = SearchIO.QueryResult
+
 
 class RunResult:
     """ A container for simplifying the results of running a command """
@@ -74,7 +77,7 @@ def execute(commands: List[str], stdin: Optional[str] = None, stdout: Union[int,
             timeout: if provided, the child process will be terminated after
                      this many seconds
             environment_overrides: if given, the specified environment variables
-                                   will be overriden with the supplied values
+                                   will be overridden with the supplied values
 
         Returns:
             a RunResult object containing any piped output
@@ -82,7 +85,7 @@ def execute(commands: List[str], stdin: Optional[str] = None, stdout: Union[int,
     options = get_config()
     # if config has been set up and if there is an override, use that instead
     if commands[0] in options.get("executables", {}):
-        commands[0] = getattr(options.executables, commands[0])
+        commands[0] = getattr(options.executables, commands[0]).path
 
     if stdin is not None:
         stdin_redir: Optional[int] = PIPE

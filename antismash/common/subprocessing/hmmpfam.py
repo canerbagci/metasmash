@@ -6,15 +6,18 @@
 
 from io import StringIO
 import logging
-from typing import List, Optional
 
+<<<<<<< HEAD
 from .base import execute, get_config, get_effective_cpus, SearchIO
+=======
+from .base import execute, get_config, QueryResult, SearchIO
+>>>>>>> upstream/master
 
 _THREADING_SUPPORT = True
 
 
-def run_hmmpfam2(query_hmmfile: str, target_sequence: str, extra_args: List[str] = None
-                 ) -> list[SearchIO.QueryResult]:
+def run_hmmpfam2(query_hmmfile: str, target_sequence: str, extra_args: list[str] | None = None,
+                 ) -> list[QueryResult]:
     """ Run hmmpfam2 over the provided HMM file and fasta input
 
         Arguments:
@@ -26,7 +29,7 @@ def run_hmmpfam2(query_hmmfile: str, target_sequence: str, extra_args: List[str]
     """
     global _THREADING_SUPPORT  # pylint: disable=global-statement
     config = get_config()
-    command = [config.executables.hmmpfam2]
+    command = [config.executables.hmmpfam2.path]
 
     if extra_args:
         command.extend(extra_args)
@@ -52,7 +55,7 @@ def run_hmmpfam2(query_hmmfile: str, target_sequence: str, extra_args: List[str]
 
 
 def get_alignment_against_profile(sequence: str, db_path: str, profile_name: str, max_evalue: float = 0.1,
-                                  ) -> Optional[SearchIO.QueryResult]:
+                                  ) -> QueryResult | None:
     """ Aligns the given sequence against the given profile.
 
         Arguments:
@@ -78,7 +81,7 @@ def get_alignment_against_profile(sequence: str, db_path: str, profile_name: str
 
 def run_hmmpfam2_help() -> str:
     """ Get the help output of hmmpfam2 """
-    hmmpfam2 = get_config().executables.hmmpfam2
+    hmmpfam2 = get_config().executables.hmmpfam2.path
     command = [
         hmmpfam2,
         "-h",
@@ -94,4 +97,6 @@ def run_hmmpfam2_help() -> str:
 def run_hmmpfam2_version() -> str:
     """ Get the version of the hmmpfam2 binary """
     version_line = run_hmmpfam2_help().split('\n')[1]
-    return version_line.split()[1]
+    version = version_line.split()[1]
+    get_config().executables.hmmpfam2.update_version(version)
+    return version

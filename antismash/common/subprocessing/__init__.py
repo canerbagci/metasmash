@@ -9,7 +9,11 @@ from .base import (
     get_effective_cpus,
     parallel_execute,
     parallel_function,
+<<<<<<< HEAD
     parallel_function_lazy,
+=======
+    QueryResult,
+>>>>>>> upstream/master
     RunResult,
 )
 

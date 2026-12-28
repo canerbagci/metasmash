@@ -5,9 +5,12 @@
 """
 
 from io import StringIO
-from typing import List
 
+<<<<<<< HEAD
 from .base import execute, get_config, get_effective_cpus, SearchIO
+=======
+from .base import execute, get_config, QueryResult, SearchIO
+>>>>>>> upstream/master
 
 
 def _find_error(output: list[str]) -> str:
@@ -27,9 +30,14 @@ def _find_error(output: list[str]) -> str:
     return "unknown error"
 
 
+<<<<<<< HEAD
 def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: List[str] = None,
                 results_file: str = None, force_single_core: bool = False,
                 timeout: int = None) -> list[SearchIO._model.query.QueryResult]:
+=======
+def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: list[str] | None = None,
+                results_file: str | None = None) -> list[QueryResult]:
+>>>>>>> upstream/master
     """ Runs hmmscan on the inputs and return a list of QueryResults
 
         Arguments:
@@ -48,6 +56,10 @@ def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: List[str] = None
         raise ValueError("Cannot run hmmscan on empty sequence")
 
     config = get_config()
+<<<<<<< HEAD
+=======
+    command = [config.executables.hmmscan.path, "--cpu", str(config.cpus), "--nobias"]
+>>>>>>> upstream/master
 
     if getattr(config, "hmmer_engine", "subprocess") == "pyhmmer":
         from antismash.common.subprocessing import _pyhmmer_backend
@@ -91,7 +103,7 @@ def run_hmmscan_help() -> str:
     if help_text:
         return help_text
 
-    hmmscan = get_config().executables.hmmscan
+    hmmscan = get_config().executables.hmmscan.path
     command = [
         hmmscan,
         "-h",
@@ -108,4 +120,6 @@ def run_hmmscan_help() -> str:
 def run_hmmscan_version() -> str:
     """ Get the version of the hmmscan """
     version_line = run_hmmscan_help().split('\n')[1]
-    return version_line.split()[2]
+    version = version_line.split()[2]
+    get_config().executables.hmmscan.update_version(version)
+    return version
