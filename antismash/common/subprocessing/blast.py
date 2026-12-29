@@ -5,11 +5,11 @@
 """
 
 from tempfile import NamedTemporaryFile
-from typing import Any, IO, List
+from typing import Any, IO
 
 from Bio.SearchIO.BlastIO import BlastTabParser
 
-from .base import execute, get_config, get_effective_cpus, RunResult, SearchIO
+from .base import execute, get_config, get_effective_cpus, QueryResult, RunResult
 
 NCBI_OVERRIDES = {
     # NCBI tools have added usage reporting, which can add minutes to simple
@@ -19,8 +19,8 @@ NCBI_OVERRIDES = {
 
 
 def run_blastp(target_blastp_database: str, query_sequence: str,
-               opts: List[str] = None, results_file: str = None
-               ) -> List[SearchIO._model.query.QueryResult]:
+               opts: list[str] | None = None, results_file: str | None = None
+               ) -> list[QueryResult]:
     """ Runs blastp over a single sequence against a database and returns the
         results as parsed by Bio.SearchIO.
 
@@ -38,7 +38,7 @@ def run_blastp(target_blastp_database: str, query_sequence: str,
 
     config = get_config()
     command = [
-        config.executables.blastp,
+        config.executables.blastp.path,
         "-num_threads", str(get_effective_cpus()),
         "-db", target_blastp_database,
         "-outfmt", "6",  # use tabular format for biopython's parsing
@@ -66,7 +66,8 @@ def run_blastp(target_blastp_database: str, query_sequence: str,
 
 def run_blastp_version() -> str:
     """ Get the version of the blastp binary """
-    blastp = get_config().executables.blastp
+    info = get_config().executables.blastp
+    blastp = info.path
     command = [
         blastp,
         "-version",
@@ -77,7 +78,9 @@ def run_blastp_version() -> str:
         msg = "unexpected output from blastp: %s, check path"
         raise RuntimeError(msg % blastp)
     # get rid of the non-version stuff in the output
-    return version_string.split('\n')[0][8:]
+    version = version_string.split('\n')[0][8:]
+    info.update_version(version)
+    return version
 
 
 def run_makeblastdb(filename: str, target: str = "", dbtype: str = "prot") -> RunResult:
@@ -96,7 +99,7 @@ def run_makeblastdb(filename: str, target: str = "", dbtype: str = "prot") -> Ru
     if not target:
         target = filename
     command = [
-        get_config().executables.makeblastdb,
+        get_config().executables.makeblastdb.path,
         "-in", filename,
         "-out", target,
         "-dbtype", dbtype,
@@ -109,7 +112,8 @@ def run_makeblastdb(filename: str, target: str = "", dbtype: str = "prot") -> Ru
 
 def run_makeblastdb_version() -> str:
     """ Get the version of the makeblastdb binary """
-    makeblastdb = get_config().executables.makeblastdb
+    info = get_config().executables.makeblastdb
+    makeblastdb = info.path
     command = [
         makeblastdb,
         "-version",
@@ -120,4 +124,6 @@ def run_makeblastdb_version() -> str:
         msg = "unexpected output from makeblastdb: %s, check path"
         raise RuntimeError(msg % makeblastdb)
     # get rid of the non-version stuff in the output
-    return version_string.split('\n')[0][13:]
+    version = version_string.split('\n')[0][13:]
+    info.update_version(version)
+    return version

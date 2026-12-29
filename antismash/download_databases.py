@@ -32,15 +32,15 @@ CLUSTERBLAST_URL = "https://dl.secondarymetabolites.org/releases/clusterblast/cl
 CLUSTERBLAST_ARCHIVE_CHECKSUM = "dc90a171751472d88088e12f52446c49fe0efff437d92110072151f523eb3ee3"
 CLUSTERBLAST_FASTA_CHECKSUM = "55ea9e62dcc0c083b42f8209a48889f710e888db72d5433f4429d4a6ec1b946b"
 
-KCB_URL = "https://dl.secondarymetabolites.org/releases/knownclusterblast/kcb_4.0.tar.xz"
-KCB_ARCHIVE_CHECKSUM = "80f860cf947f6b0024a0414968484ba36de321991f70a11ca87e0ec034ae3233"
-KCB_FASTA_CHECKSUM = "65b9a9bc8700d8fef54b80a2e57d88e7ca8e05f1b57a848bb6a5e8f47a3070b9"
+KCB_URL = "https://dl.secondarymetabolites.org/releases/knownclusterblast/kcb_5.0.tar.xz"
+KCB_ARCHIVE_CHECKSUM = "af98ce1e723f8626e59e041e08fa59dbbaa78d57c8e786226c6641d9f07e4eab"
+KCB_FASTA_CHECKSUM = "228d525145db65bff27ac494e296fb49b818deb200fd3e487df6d1e8aed385dd"
 
 CLUSTERCOMPARE_DBS = {
     "mibig": {
-        "url": "https://dl.secondarymetabolites.org/releases/clustercompare/cc_mibig_4.0.tar.xz",
-        "archive": "df009291f71d313d0e98260d1e9baae42db4efe1972d4fef502fd05355062ff5",
-        "fasta": "6cad44254d8ad7e2e735fcd15eb2e40b526150db62d8dff68001e533c5aa22d2",
+        "url": "https://dl.secondarymetabolites.org/releases/clustercompare/cc_mibig_5.0.tar.xz",
+        "archive": "a7a703b2f48cbdc6500cd47e8bd558478c2be616228a7e2c9fc5608c301d1516",
+        "fasta": "c0c3d65ec822ec3d557b692271c6f879426fcef53ada7edab074ac3d787c3e86",
     },
 }
 
@@ -53,11 +53,11 @@ COMPARIPPSON_DBS = {
         "version": "4.0",
     },
     "mibig": {
-        "archive_hash": "cadeb37aaea894bb68833d672a853c0ae515644b0faf9107a2b45becae9ff2e5",
-        "fasta_hash": "f5ece2ed3880e40b849aa999ed76445d796a71b97681021343b2a83ccf0dfde0",
-        "metadata_hash": "4c591dae7be95622870530a2d911698350fceb951eba4d13121c5dc70923e365",
-        "url": "https://dl.secondarymetabolites.org/releases/comparippson/mibig_4.0.tar.xz",
-        "version": "4.0",
+        "archive_hash": "e693718dac01b36142aa3335ef9b53b09eaf2802330e60d027c9c6d94ee55360",
+        "fasta_hash": "0fb2f4214d571d88094ddf06118cd98c8c26eed931992119fa19c070789b3f54",
+        "metadata_hash": "59bf4f10ae8d9fa7cdf18420bd739cdfadaab7728586478a49c0f369c31de91c",
+        "url": "https://dl.secondarymetabolites.org/releases/comparippson/mibig_5.0.tar.xz",
+        "version": "5.0",
     },
 }
 

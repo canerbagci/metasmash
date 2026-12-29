@@ -129,3 +129,12 @@ def test_hmmsearch_hsps_are_hashable():
     assert hsps, "expected hits to exercise hashability"
     as_set = set(hsps)  # must not raise TypeError
     assert len(as_set) == len(hsps)  # identity-based: distinct objects stay distinct
+
+
+def test_maps_options():
+    assert backend.maps_options([])
+    assert backend.maps_options(["--cut_tc"])
+    assert backend.maps_options(["-E", "0.01", "--cut_ga"])
+    # score thresholds, as used by the RiPP precursor profiles, aren't mapped
+    assert not backend.maps_options(["-T", "20", "--domT", "20"])
+    assert not backend.maps_options(["--cut_tc", "--domT", "20"])
