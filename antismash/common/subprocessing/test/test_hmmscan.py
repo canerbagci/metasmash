@@ -71,7 +71,8 @@ def test_run_hmmscan_uses_subprocess_by_default():
          mock.patch.object(hmmscan_module, "get_config") as cfg, \
          mock.patch.object(hmmscan_module, "get_effective_cpus", return_value=1), \
          mock.patch.object(hmmscan_module, "execute", return_value=fake) as ex:
-        cfg.return_value.executables.hmmscan = "hmmscan"
+        cfg.return_value.executables.hmmscan.path = "hmmscan"
         cfg.return_value.hmmer_engine = "subprocess"
         hmmscan_module.run_hmmscan("/data/Pfam-A.hmm", ">q\nMAGIC")
     ex.assert_called_once()
+

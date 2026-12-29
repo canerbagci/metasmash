@@ -55,7 +55,7 @@ from antismash.custom_typing import AntismashModule
 
 __version__ = "0.1.7"
 UPSTREAM_VERSION = "8.0.4"  # antiSMASH version this fork is synced with; bumped by sync-upstream.yml
-UPSTREAM_COMMIT = "cf140019"  # last upstream antiSMASH commit merged in; bumped by sync-upstream.yml
+UPSTREAM_COMMIT = "43f17b9c"  # last upstream antiSMASH commit merged in; bumped by sync-upstream.yml
 # shown in the HTML header and GenBank comments as "based on ..."
 UPSTREAM_DESCRIPTION = f"antiSMASH {UPSTREAM_VERSION}, upstream up to {UPSTREAM_COMMIT}"
 
@@ -888,7 +888,7 @@ def run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
             options: command line options
 
         Returns:
-            0 if requested operations completed succesfully, otherwise 1
+            0 if requested operations completed successfully, otherwise 1
             Exceptions may also be raised
     """
 
@@ -2435,9 +2435,9 @@ def _run_antismash(sequence_file: Optional[str], options: ConfigType) -> int:
 
 
 def _log_found_executables(options: ConfigType) -> None:
-    for binary, path in vars(options.executables).items():
+    for binary, info in vars(options.executables).items():
         version = ""
         version_getter = getattr(subprocessing, f"run_{binary}_version", None)
         if callable(version_getter):
             version = f" ({version_getter()})"
-        logging.info("%s using executable: %s%s", binary, path, version)
+        logging.info("%s using executable: %s%s", binary, info.path, version)

@@ -18,7 +18,7 @@ from antismash.common.secmet.features.cds_feature import (
 )
 from antismash.common.secmet.features.feature import CompoundLocation
 from antismash.common.secmet.locations import AfterPosition, BeforePosition
-from antismash.common.secmet.qualifiers import SecMetQualifier
+from antismash.common.secmet.qualifiers import RiPPAnnotation, RiPPAnnotations, SecMetQualifier
 from antismash.common.secmet.qualifiers.gene_functions import GeneFunction
 from antismash.common.test.helpers import DummyRecord
 
@@ -159,6 +159,37 @@ class TestCDSBiopythonConversion(unittest.TestCase):
         assert len(regen.sec_met.domains) == len(domains)
         assert regen.sec_met.domains == domains
 
+    def test_without_ripp(self):
+        bio = self.convert()
+        assert not any(key.startswith("ripp_") for key in bio.qualifiers)
+        assert not CDSFeature.from_biopython(bio).ripp
+
+    def test_with_ripp(self):
+        annotation = RiPPAnnotation("lanthipeptide", 21., leader="MA", tail="A")
+        self.cds.ripp = RiPPAnnotations([annotation])
+        bio = self.convert()
+        assert bio.qualifiers["ripp_class"] == ["lanthipeptide"]
+
+        regen = CDSFeature.from_biopython(bio)
+        assert list(regen.ripp) == [annotation]
+        # the qualifiers must not be kept as unknown leftovers, or they'd be written twice
+        assert regen.to_biopython()[0].qualifiers["ripp_class"] == ["lanthipeptide"]
+
+    def test_invalid_ripp(self):
+        bio = self.convert()
+        bio.qualifiers["ripp_score"] = ["21.00"]
+        with self.assertRaisesRegex(SecmetInvalidInputError, "without a ripp_class"):
+            CDSFeature.from_biopython(bio)
+
+    def test_ripp_stripped(self):
+        self.cds.ripp = RiPPAnnotations([RiPPAnnotation("lanthipeptide", 21.)])
+        self.cds.strip_antismash_annotations()
+        assert not self.cds.ripp
+
+    def test_ripp_type(self):
+        with self.assertRaises(TypeError):
+            self.cds.ripp = [RiPPAnnotation("lanthipeptide", 21.)]
+
     def test_mixed_strand(self):
         bio = self.cds.to_biopython()[0]
         for location in [CompoundLocation([FeatureLocation(1, 5, strand=-1), FeatureLocation(8, 10, strand=1)]),
@@ -166,7 +197,8 @@ class TestCDSBiopythonConversion(unittest.TestCase):
             bio.location = location
             with self.assertRaisesRegex(ValueError, "compound locations with mixed strands"):
                 CDSFeature.from_biopython(bio)
-        # compound locations starting with an invalid strand will be treated as per a non-compound wtih a bad strand
+        # compound locations starting with an invalid strand will be treated as
+        # per a non-compound with a bad strand
 
     def test_translation_outside_record(self):
         rec = DummyRecord(seq="A" * 10)

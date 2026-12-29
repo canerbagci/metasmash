@@ -10,6 +10,7 @@ from .base import (
     parallel_execute,
     parallel_function,
     parallel_function_lazy,
+    QueryResult,
     RunResult,
 )
 

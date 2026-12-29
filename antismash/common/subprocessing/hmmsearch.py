@@ -8,16 +8,15 @@ import logging
 import multiprocessing
 import os
 import re
-from typing import List
 
 from helperlibs.wrappers.io import TemporaryDirectory
 
-from .base import execute, get_config, get_effective_cpus, SearchIO, parallel_function
+from .base import execute, get_config, get_effective_cpus, parallel_function, QueryResult, SearchIO
 
 
 def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False,
-                  force_single_core: bool = False
-                  ) -> List[SearchIO._model.query.QueryResult]:  # pylint: disable=protected-access
+                  opts: list[str] | None = None, force_single_core: bool = False,
+                  ) -> list[QueryResult]:
     """ Run hmmsearch on a HMM file and a fasta input
 
         Arguments:
@@ -25,6 +24,7 @@ def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool =
             target_sequence: the fasta input to search as a string
             use_tempfile: if True, a tempfile will be written for the fasta input
                           instead of piping
+            opts: any extra options to pass to hmmsearch, e.g. thresholds
             force_single_core: if True, only use 1 CPU core regardless of config
 
         Returns:
@@ -51,9 +51,10 @@ def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool =
     if multithreading_disabled or effective_cpus == 1 or force_single_core or multiprocessing.current_process().daemon:
         cpu_count = 1 if force_single_core else effective_cpus
 
-        command = [config.executables.hmmsearch, "--cpu", str(cpu_count),
+        command = [config.executables.hmmsearch.path, "--cpu", str(cpu_count),
                    "-o", os.devnull,  # throw away the verbose output
                    "--domtblout", "result.domtab",
+                   *(opts or []),
                    query_hmmfile]
 
         # Remove CPU flag if multithreading is disabled
@@ -79,10 +80,10 @@ def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool =
             return list(SearchIO.parse("result.domtab", 'hmmsearch3-domtab'))
     else:
         # Use the parallel implementation
-        return run_hmmsearch_parallel(query_hmmfile, target_sequence, use_tempfile)
+        return run_hmmsearch_parallel(query_hmmfile, target_sequence, use_tempfile, opts=opts)
 
 
-def split_fasta(fasta_text: str) -> List[str]:
+def split_fasta(fasta_text: str) -> list[str]:
     """ Split a multi-record FASTA string into individual records
 
         Arguments:
@@ -109,8 +110,9 @@ def split_fasta(fasta_text: str) -> List[str]:
     return records
 
 
-def run_hmmsearch_on_record(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False, cpu: int = 1
-                            ) -> List[SearchIO._model.query.QueryResult]:  # pylint: disable=protected-access
+def run_hmmsearch_on_record(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False, cpu: int = 1,
+                            opts: list[str] | None = None,
+                            ) -> list[QueryResult]:
     """ Run hmmsearch on a HMM file and a single fasta record
 
         Arguments:
@@ -119,14 +121,16 @@ def run_hmmsearch_on_record(query_hmmfile: str, target_sequence: str, use_tempfi
             use_tempfile: if True, a tempfile will be written for the fasta input
                           instead of piping
             cpu: number of CPUs to use for this search (default: 1)
+            opts: any extra options to pass to hmmsearch, e.g. thresholds
 
         Returns:
             a list of hmmsearch results as parsed by SearchIO
     """
     config = get_config()
-    command = [config.executables.hmmsearch, "--cpu", str(cpu),
+    command = [config.executables.hmmsearch.path, "--cpu", str(cpu),
                "-o", os.devnull,  # throw away the verbose output
                "--domtblout", "result.domtab",
+               *(opts or []),
                query_hmmfile]
 
     with TemporaryDirectory(change=True):
@@ -149,7 +153,8 @@ def run_hmmsearch_on_record(query_hmmfile: str, target_sequence: str, use_tempfi
 
 
 def run_hmmsearch_parallel(query_hmmfile: str, target_sequence: str, use_tempfile: bool = False,
-                           ) -> List[SearchIO._model.query.QueryResult]:  # pylint: disable=protected-access
+                           opts: list[str] | None = None,
+                           ) -> list[QueryResult]:
     """ Run hmmsearch on a HMM file and a fasta input in parallel
 
         Splits the input fasta into individual records and processes each record
@@ -160,6 +165,7 @@ def run_hmmsearch_parallel(query_hmmfile: str, target_sequence: str, use_tempfil
             target_sequence: the fasta input to search as a string
             use_tempfile: if True, a tempfile will be written for the fasta input
                           instead of piping
+            opts: any extra options to pass to hmmsearch, e.g. thresholds
 
         Returns:
             a list of hmmsearch results as parsed by SearchIO
@@ -175,7 +181,7 @@ def run_hmmsearch_parallel(query_hmmfile: str, target_sequence: str, use_tempfil
     # Prepare arguments for parallel execution
     cpus = get_effective_cpus()
     cpu_per_process = 1
-    args = [(query_hmmfile, record, use_tempfile, cpu_per_process) for record in records]
+    args = [(query_hmmfile, record, use_tempfile, cpu_per_process, opts) for record in records]
 
     # Run hmmsearch on each record in parallel
     results = parallel_function(run_hmmsearch_on_record, args, cpus=cpus)
@@ -191,7 +197,8 @@ def run_hmmsearch_parallel(query_hmmfile: str, target_sequence: str, use_tempfil
 def run_hmmsearch_version() -> str:
     """ Get the version of the hmmsearch """
 
-    hmmsearch = get_config().executables.hmmsearch
+    info = get_config().executables.hmmsearch
+    hmmsearch = info.path
     command = [
         hmmsearch,
         "-h",
@@ -203,4 +210,6 @@ def run_hmmsearch_version() -> str:
         raise RuntimeError(msg % hmmsearch)
 
     version_line = help_text.split('\n')[1]
-    return version_line.split()[2]
+    version = version_line.split()[2]
+    info.update_version(version)
+    return version

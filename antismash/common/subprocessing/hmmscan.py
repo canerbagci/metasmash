@@ -5,9 +5,8 @@
 """
 
 from io import StringIO
-from typing import List
 
-from .base import execute, get_config, get_effective_cpus, SearchIO
+from .base import execute, get_config, get_effective_cpus, QueryResult, SearchIO
 
 
 def _find_error(output: list[str]) -> str:
@@ -27,9 +26,9 @@ def _find_error(output: list[str]) -> str:
     return "unknown error"
 
 
-def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: List[str] = None,
-                results_file: str = None, force_single_core: bool = False,
-                timeout: int = None) -> list[SearchIO._model.query.QueryResult]:
+def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: list[str] | None = None,
+                results_file: str | None = None, force_single_core: bool = False,
+                timeout: int | None = None) -> list[QueryResult]:
     """ Runs hmmscan on the inputs and return a list of QueryResults
 
         Arguments:
@@ -60,7 +59,7 @@ def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: List[str] = None
     # Use only 1 core if force_single_core is True, or if inside a parallel worker
     cpu_count = 1 if force_single_core else get_effective_cpus()
 
-    command = [config.executables.hmmscan, "--cpu", str(cpu_count), "--nobias"]
+    command = [config.executables.hmmscan.path, "--cpu", str(cpu_count), "--nobias"]
 
     # Remove CPU flag if multithreading is not supported
     if not supports_multithreading:
@@ -91,7 +90,7 @@ def run_hmmscan_help() -> str:
     if help_text:
         return help_text
 
-    hmmscan = get_config().executables.hmmscan
+    hmmscan = get_config().executables.hmmscan.path
     command = [
         hmmscan,
         "-h",
@@ -108,4 +107,6 @@ def run_hmmscan_help() -> str:
 def run_hmmscan_version() -> str:
     """ Get the version of the hmmscan """
     version_line = run_hmmscan_help().split('\n')[1]
-    return version_line.split()[2]
+    version = version_line.split()[2]
+    get_config().executables.hmmscan.update_version(version)
+    return version
