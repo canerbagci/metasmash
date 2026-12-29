@@ -59,3 +59,18 @@ class TestOptions(unittest.TestCase):
         assert len(args) == 2
         assert all(arg[-1] == opts for arg in args)
 
+    def test_pyhmmer_with_opts_uses_hmmsearch(self):
+        # the pyhmmer backend maps no extra options for hmmsearch
+        self.config.hmmer_engine = "pyhmmer"
+        with patch("antismash.common.subprocessing._pyhmmer_backend.run_hmmsearch_pyhmmer") as backend:
+            command = self.run_search(opts=["-E", "0.1"])
+        backend.assert_not_called()
+        assert "-E" in command
+
+    def test_pyhmmer_without_opts_uses_backend(self):
+        self.config.hmmer_engine = "pyhmmer"
+        with patch("antismash.common.subprocessing._pyhmmer_backend.run_hmmsearch_pyhmmer",
+                   return_value=["sentinel"]) as backend:
+            result = subprocessing.run_hmmsearch("query.hmm", ">target\nAAAA")
+        backend.assert_called_once()
+        assert result == ["sentinel"]

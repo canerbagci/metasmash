@@ -18,6 +18,7 @@ import antismash
 from antismash.common.secmet import Record
 from antismash.common.test import helpers
 from antismash.config import build_config, destroy_config
+from antismash.outputs.html.test.helpers import get_region_html
 from antismash.modules import ripps
 from antismash.modules.ripps.chemistry import calculate_base_masses
 from antismash.modules.ripps.cleavage import SegmentKind
@@ -102,8 +103,8 @@ def run_nisin(ripp_types):
     outputs = {}
 
     def callback(output_dir):
-        with open(os.path.join(output_dir, "index.html"), encoding="utf-8") as handle:
-            outputs["html"] = handle.read()
+        # metaSMASH's index.html is the dashboard; the region details are in the region bundles
+        outputs["html"] = get_region_html(output_dir)
         genbanks = glob.glob(os.path.join(output_dir, "*region*.gbk"))
         assert len(genbanks) == 1
         outputs["genbank"] = Record.from_genbank(genbanks[0])[0]

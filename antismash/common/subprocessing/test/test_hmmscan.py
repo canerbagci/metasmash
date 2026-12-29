@@ -76,3 +76,19 @@ def test_run_hmmscan_uses_subprocess_by_default():
         hmmscan_module.run_hmmscan("/data/Pfam-A.hmm", ">q\nMAGIC")
     ex.assert_called_once()
 
+
+def test_run_hmmscan_unmapped_opts_use_subprocess_under_pyhmmer():
+    # the pyhmmer backend maps only some options, so the RiPP precursor thresholds go to hmmscan itself
+    fake = mock.Mock(); fake.successful.return_value = True; fake.stdout = ""
+    with mock.patch.object(hmmscan_module, "run_hmmscan_help", return_value=" --cpu "), \
+         mock.patch.object(hmmscan_module, "get_config") as cfg, \
+         mock.patch.object(hmmscan_module, "get_effective_cpus", return_value=1), \
+         mock.patch("antismash.common.subprocessing._pyhmmer_backend.run_hmmscan_pyhmmer") as backend, \
+         mock.patch.object(hmmscan_module, "execute", return_value=fake) as ex:
+        cfg.return_value.executables.hmmscan.path = "hmmscan"
+        cfg.return_value.hmmer_engine = "pyhmmer"
+        hmmscan_module.run_hmmscan("profile.hmm", ">q\nMAGIC", opts=["-T", "20", "--domT", "20"])
+    backend.assert_not_called()
+    ex.assert_called_once()
+    command = ex.call_args[0][0]
+    assert command[command.index("profile.hmm") - 4:command.index("profile.hmm")] == ["-T", "20", "--domT", "20"]

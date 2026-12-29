@@ -33,7 +33,8 @@ def run_hmmsearch(query_hmmfile: str, target_sequence: str, use_tempfile: bool =
     config = get_config()
 
     # Dispatch to pyhmmer in-process backend when requested
-    if getattr(config, "hmmer_engine", "subprocess") == "pyhmmer":
+    # (the pyhmmer backend maps no extra options, so searches with any use hmmsearch itself)
+    if getattr(config, "hmmer_engine", "subprocess") == "pyhmmer" and not opts:
         from antismash.common.subprocessing import _pyhmmer_backend
         return _pyhmmer_backend.run_hmmsearch_pyhmmer(
             query_hmmfile, target_sequence,

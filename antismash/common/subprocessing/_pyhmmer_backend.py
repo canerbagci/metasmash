@@ -115,6 +115,17 @@ def _opts_to_pipeline_kwargs(opts: List[str]) -> dict:
     return kwargs
 
 
+def maps_options(opts: List[str]) -> bool:
+    """Returns True if every option in opts can be mapped to pyhmmer Pipeline
+    keyword args, i.e. the search can run in-process.
+    """
+    try:
+        _opts_to_pipeline_kwargs(opts)
+    except ValueError:
+        return False
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Profile block cache
 # ---------------------------------------------------------------------------

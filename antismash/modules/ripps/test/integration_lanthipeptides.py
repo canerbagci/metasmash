@@ -14,6 +14,7 @@ import antismash
 from antismash.common import path
 from antismash.common.test import helpers
 from antismash.config import build_config, destroy_config
+from antismash.outputs.html.test.helpers import get_region_html
 from antismash.modules import ripps
 from antismash.modules.ripps.cleavage import SegmentKind
 from antismash.modules.ripps.results import Precursor, RiPPResults
@@ -37,8 +38,8 @@ def run_ripps(filename: str) -> RunOutputs:
     outputs = {}
 
     def callback(output_dir):
-        with open(os.path.join(output_dir, "index.html"), encoding="utf-8") as handle:
-            outputs["html"] = handle.read()
+        # metaSMASH's index.html is the dashboard; the region details are in the region bundles
+        outputs["html"] = get_region_html(output_dir)
 
     try:
         results = helpers.run_and_regenerate_results_for_module(filename, ripps, options, callback=callback)

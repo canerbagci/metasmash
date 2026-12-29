@@ -48,8 +48,11 @@ def run_hmmscan(target_hmmfile: str, query_sequence: str, opts: list[str] | None
 
     config = get_config()
 
-    if getattr(config, "hmmer_engine", "subprocess") == "pyhmmer":
-        from antismash.common.subprocessing import _pyhmmer_backend
+    # with the pyhmmer engine, searches using options it doesn't map (e.g. the score
+    # thresholds of the RiPP precursor profiles) still run hmmscan itself
+    from antismash.common.subprocessing import _pyhmmer_backend
+    if (getattr(config, "hmmer_engine", "subprocess") == "pyhmmer"
+            and _pyhmmer_backend.maps_options(opts or [])):
         return _pyhmmer_backend.run_hmmscan_pyhmmer(target_hmmfile, query_sequence, opts=opts,
                                                     force_single_core=force_single_core)
 
