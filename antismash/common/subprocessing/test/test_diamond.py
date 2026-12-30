@@ -63,6 +63,29 @@ class TestDiamond(unittest.TestCase):
             args_used = run(version)
             assert "--tmpdir" not in args_used
 
+    def _args_for(self, func, *args):
+        with patch.object(diamond, "execute") as mocked_execute:
+            func(*args)
+            assert mocked_execute.call_count == 1
+            return mocked_execute.call_args[0][0]
+
+    def test_ignore_warnings_with_unknown_version(self):
+        # the version is never looked up during a normal run, so it's usually unknown;
+        # unknown versions should be assumed to support all options
+        assert not self.options.executables.diamond.version
+        search = self._args_for(subprocessing.run_diamond_search, "fake.fasta", "fake.dmnd")
+        assert "--ignore-warnings" in search
+        makedb = self._args_for(subprocessing.run_diamond_makedb, "fake.dmnd", "fake.fasta")
+        assert "--ignore-warnings" in makedb
+
+    def test_ignore_warnings_by_known_version(self):
+        search, makedb = subprocessing.run_diamond_search, subprocessing.run_diamond_makedb
+        for version, in_search, in_makedb in [("2.0.4", False, False), ("2.1.3", True, False),
+                                              ("2.1.7", True, True), ("2.2.9", True, True)]:
+            self.options.executables.diamond.update_version(version)
+            assert ("--ignore-warnings" in self._args_for(search, "q.fasta", "db.dmnd")) == in_search
+            assert ("--ignore-warnings" in self._args_for(makedb, "db.dmnd", "q.fasta")) == in_makedb
+
 
 class TestDiamondDatabaseChecks(unittest.TestCase):
     def setUp(self):

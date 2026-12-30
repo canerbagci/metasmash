@@ -181,9 +181,12 @@ def run_batched_clusterblast_diamond(records: Iterable[secmet.Record], database:
 
         Used by the streaming Phase-2 pre-pass to replace N concurrent per-record diamond
         invocations (one per worker, all hammering the same database) with one all-core
-        search per database. Each per-record file is byte-identical to what
-        ``run_diamond_on_all_regions`` would have produced for that record, so downstream
-        parsing/scoring is unchanged. Records with no region genes are skipped (their worker
+        search per database. Each per-record file closely matches, but is not guaranteed
+        to be identical to, what ``run_diamond_on_all_regions`` would have produced for
+        that record: DIAMOND's hit reporting depends on the query batch and the thread
+        count, so low-ranked hits and alternative HSPs can differ (upstream's output varies
+        the same way between ``--cpus`` settings). Best hits and region-level results are
+        almost always the same. Records with no region genes are skipped (their worker
         falls back to its own diamond, as before).
     """
     all_names: List[str] = []

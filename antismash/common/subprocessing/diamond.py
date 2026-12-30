@@ -15,6 +15,9 @@ from antismash.common.utils import Hit
 
 from .base import execute, get_config, get_effective_cpus, RunResult
 
+# treated as newer than any real version, so all version-dependent options are used
+_UNKNOWN_VERSION = (999, 0, 0)
+
 
 def run_diamond(subcommand: str,
                 opts: Optional[List[str]] = None,
@@ -65,9 +68,9 @@ def run_diamond(subcommand: str,
     try:
         version = tuple(int(part) for part in info.version.split("."))
     except ValueError:
-        # if the version isn't in the right format, assume that it
-        # works with all options
-        version = (0, 0, 0)
+        # if the version is unknown (it isn't looked up during a normal run)
+        # or isn't in the right format, assume that it works with all options
+        version = _UNKNOWN_VERSION
 
     if not use_default_opts:
         return run(params)
